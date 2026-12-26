@@ -51,3 +51,8 @@ The mobile account screens use the same `API_BASE_URL` build-time setting as cha
 ## Security before public launch
 
 Configure HTTPS, persistent backups, provider spending limits, account/IP rate limits, abuse monitoring, and operational monitoring before exposing the backend publicly. Configure provider spending limits and monitor usage.
+
+
+## Android platform
+
+The initial Android source scaffold now uses application ID `com.nexoraai.app` and includes the Flutter Kotlin entry point, Gradle Kotlin DSL configuration, and Google Play Billing Flutter dependency. The scaffold still needs the Flutter-generated Gradle wrapper scripts/JAR and an actual Android build verification before it can be considered release-ready. See `android/README.md` and `backend/BILLING_SETUP.md`.
