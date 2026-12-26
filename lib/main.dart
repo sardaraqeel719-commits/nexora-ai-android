@@ -45,6 +45,7 @@ class _AuthGateState extends State<AuthGate> {
   final _auth = AuthService();
   bool _checking = true;
   bool _signedIn = false;
+  bool _previewMode = false;
 
   @override
   void initState() {
@@ -69,24 +70,32 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
-  void _authenticated() => setState(() => _signedIn = true);
-  void _signedOut() => setState(() => _signedIn = false);
+  void _authenticated() => setState(() {
+        _signedIn = true;
+        _previewMode = false;
+      });
+  void _enterPreview() => setState(() => _previewMode = true);
+  void _signedOut() => setState(() {
+        _signedIn = false;
+        _previewMode = false;
+      });
 
   @override
   Widget build(BuildContext context) {
     if (_checking) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    return _signedIn
-        ? HomeScreen(onSignOut: _signedOut)
-        : AuthScreen(onAuthenticated: _authenticated);
+    return (_signedIn || _previewMode)
+        ? HomeScreen(onSignOut: _signedOut, isPreview: _previewMode)
+        : AuthScreen(onAuthenticated: _authenticated, onPreview: _enterPreview);
   }
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.onSignOut});
+  const HomeScreen({super.key, required this.onSignOut, this.isPreview = false});
 
   final VoidCallback onSignOut;
+  final bool isPreview;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -140,12 +149,20 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
-          IconButton(
+          if (widget.isPreview)
+            IconButton(
+              onPressed: widget.onSignOut,
+              icon: const Icon(Icons.exit_to_app),
+              tooltip: 'Exit preview',
+            ),
+          if (!widget.isPreview)
+            IconButton(
             onPressed: _startNewChat,
             icon: const Icon(Icons.add_comment_outlined),
             tooltip: 'New chat',
           ),
-          IconButton(
+          if (!widget.isPreview)
+            IconButton(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProfileScreen(onSignOut: widget.onSignOut))),
             icon: const Icon(Icons.account_circle_outlined),
             tooltip: 'Profile',
@@ -158,6 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             _buildHome(),
             ChatScreen(
+              previewOnly: widget.isPreview,
               key: ValueKey(_activeConversationId ?? 'new-chat-$_chatInstance'),
               conversationId: _activeConversationId,
               initialPrompt: _pendingPrompt,
@@ -195,6 +213,19 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
       children: [
         const SizedBox(height: 12),
+        if (widget.isPreview)
+          Container(
+            margin: const EdgeInsets.only(bottom: 18),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF263D78),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'Preview mode: explore the app interface. Sign-in and live AI require the backend to be connected.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
         const Text(
           'Your AI, All in One Place',
           style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
