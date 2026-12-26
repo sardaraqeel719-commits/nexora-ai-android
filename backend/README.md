@@ -52,7 +52,11 @@ Add authentication, per-user rate limits, usage limits, abuse monitoring, HTTPS,
 - `POST /v1/auth/register` — create an account with email and a password of at least 10 characters.
 - `POST /v1/auth/login` — verify credentials and return a signed bearer token.
 - `GET /v1/auth/me` — return the current account when a valid bearer token is supplied.
+- `GET /v1/conversations` — list the signed-in user's saved chats.
+- `GET /v1/conversations/{id}` — fetch one of that user's chats.
+- `PUT /v1/conversations/{id}` — create or update a chat owned by the signed-in user.
+- `DELETE /v1/conversations/{id}` — delete one of that user's chats.
 
 Set a unique `AUTH_SECRET_KEY` (at least 32 characters) and a persistent `AUTH_DATABASE_PATH` on the backend host. Passwords are stored as Argon2 password hashes, not plaintext. Access tokens expire after 24 hours. Use HTTPS in production.
 
-This is an initial account API foundation, not a complete production identity system. Add email verification, password reset, login rate limiting, refresh-token rotation, account deletion, backups, and security monitoring before public launch. The mobile app sign-in screens and secure token storage are a separate next integration step.
+This is an initial account API foundation, not a complete production identity system. Add email verification, password reset, login rate limiting, refresh-token rotation, account deletion, backups, and security monitoring before public launch. The Flutter app stores chats locally for offline access and synchronizes them with these endpoints when a valid session and server connection are available.
