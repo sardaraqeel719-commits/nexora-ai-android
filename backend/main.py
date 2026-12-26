@@ -134,8 +134,9 @@ def _reserve_chat_request(user_id: int) -> tuple[int, int, str]:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
-    if client:
-        await client.close()
+    close = getattr(client, "close", None)
+    if callable(close):
+        await close()
 
 
 app = FastAPI(title="NEXORA AI API", version="0.5.0", lifespan=lifespan)
@@ -166,6 +167,17 @@ async def subscription(user: UserResponse = Depends(get_current_user)):
     limit = _plan_limit(plan)
     today = datetime.now(timezone.utc).date().isoformat()
     with _connect() as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS chat_usage (
+                user_id INTEGER NOT NULL,
+                usage_date TEXT NOT NULL,
+                request_count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, usage_date),
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+            """
+        )
         row = connection.execute(
             "SELECT request_count FROM chat_usage WHERE user_id = ? AND usage_date = ?",
             (user.id, today),
@@ -208,6 +220,17 @@ async def usage(user: UserResponse = Depends(get_current_user)):
     limit = _plan_limit(plan)
     today = datetime.now(timezone.utc).date().isoformat()
     with _connect() as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS chat_usage (
+                user_id INTEGER NOT NULL,
+                usage_date TEXT NOT NULL,
+                request_count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, usage_date),
+                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+            """
+        )
         row = connection.execute(
             "SELECT request_count FROM chat_usage WHERE user_id = ? AND usage_date = ?",
             (user.id, today),
