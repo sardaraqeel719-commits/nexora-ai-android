@@ -88,6 +88,21 @@ class AuthService {
     return data;
   }
 
+  Future<Map<String, dynamic>> getSubscription() async {
+    if (_baseUrl.isEmpty) {
+      throw Exception('Account server is not configured yet.');
+    }
+    final token = await _storage.read(key: _tokenKey);
+    if (token == null || token.isEmpty) {
+      throw Exception('Please sign in to view your plan.');
+    }
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/v1/subscription'),
+      headers: {'Authorization': 'Bearer $token'},
+    ).timeout(const Duration(seconds: 20));
+    return _decode(response);
+  }
+
   Future<Map<String, dynamic>?> currentUser() async {
     final token = await _storage.read(key: _tokenKey);
     if (token == null || token.isEmpty) return null;
