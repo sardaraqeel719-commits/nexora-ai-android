@@ -10,10 +10,12 @@ void main() {
     );
 
     await tester.tap(find.text('Tools').last);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     await tester.tap(find.text('Translation').last);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     final chatInputs = tester.widgetList<TextField>(find.byType(TextField));
     expect(
