@@ -7,10 +7,12 @@ class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
     this.conversationId,
+    this.initialPrompt,
     this.onConversationChanged,
   });
 
   final String? conversationId;
+  final String? initialPrompt;
   final ValueChanged<String?>? onConversationChanged;
 
   @override
@@ -30,6 +32,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _controller.text = widget.initialPrompt ?? '';
     _loadConversation();
   }
 
