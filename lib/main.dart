@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'screens/auth_screen.dart';
+import 'screens/profile_screen.dart';
+import 'services/auth_service.dart';
 import 'screens/chat_screen.dart';
 import 'screens/history_screen.dart';
 
@@ -26,12 +29,64 @@ class NexoraApp extends StatelessWidget {
         ),
         fontFamily: 'Roboto',
       ),
-      home: const HomeScreen(),
+      home: const AuthGate(),
     );
   }
 }
 
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  final _auth = AuthService();
+  bool _checking = true;
+  bool _signedIn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  @override
+  void dispose() {
+    _auth.close();
+    super.dispose();
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final user = await _auth.currentUser();
+      if (mounted) setState(() => _signedIn = user != null);
+    } catch (_) {
+      if (mounted) setState(() => _signedIn = false);
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  void _authenticated() => setState(() => _signedIn = true);
+  void _signedOut() => setState(() => _signedIn = false);
+
+  @override
+  Widget build(BuildContext context) {
+    if (_checking) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    return _signedIn
+        ? HomeScreen(onSignOut: _signedOut)
+        : AuthScreen(onAuthenticated: _authenticated);
+  }
+}
+
 class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, required this.onSignOut});
+
+  final VoidCallback onSignOut;
   const HomeScreen({super.key});
 
   @override
@@ -90,7 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
             tooltip: 'New chat',
           ),
           IconButton(
-            onPressed: () => _showComingSoon('Profile'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProfileScreen(onSignOut: widget.onSignOut))),
             icon: const Icon(Icons.account_circle_outlined),
             tooltip: 'Profile',
           ),
