@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import 'premium_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.onSignOut});
@@ -67,7 +68,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const Text('NEXORA AI Account', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     Text(email ?? _error ?? 'Profile unavailable', style: const TextStyle(color: Colors.white70)),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 22),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => const PremiumScreen()),
+                        ),
+                        icon: const Icon(Icons.workspace_premium_outlined),
+                        label: const Text('Plans & Usage'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
