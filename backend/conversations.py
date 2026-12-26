@@ -87,8 +87,8 @@ def get_conversation(
 
 @router.put("/{conversation_id}")
 def save_conversation(
-    conversation_id: str = ApiPath(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"),
     payload: ConversationPayload,
+    conversation_id: str = ApiPath(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"),
     user: UserResponse = Depends(get_current_user),
 ):
     messages = [message.model_dump() for message in payload.messages]
