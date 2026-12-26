@@ -23,3 +23,13 @@ build/
 # OS
 .DS_Store
 Thumbs.db
+
+# Backend secrets and local Python files
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
