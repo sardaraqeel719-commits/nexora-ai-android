@@ -152,7 +152,18 @@ def _enforce_rate_limit(
             )
             """
         )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_auth_rate_limits_window "
+            "ON auth_rate_limits(window_started_at)"
+        )
         connection.execute("BEGIN IMMEDIATE")
+        # Authentication windows never exceed one hour; two days safely retains
+        # active counters while bounding storage from old IP/action combinations.
+        stale_before = (now - timedelta(days=2)).isoformat()
+        connection.execute(
+            "DELETE FROM auth_rate_limits WHERE window_started_at < ?",
+            (stale_before,),
+        )
         row = connection.execute(
             "SELECT window_started_at, request_count FROM auth_rate_limits WHERE action_key = ?",
             (action_key,),
