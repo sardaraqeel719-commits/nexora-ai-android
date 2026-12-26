@@ -15,7 +15,7 @@ FastAPI gateway for NEXORA AI. The OpenAI API key stays on the server.
 ## Endpoints
 
 - `GET /health` — basic service health.
-- `POST /v1/chat` — generate an answer using recent conversation context.
+- `POST /v1/chat` — generate an answer using recent conversation context; requires a verified account.
 
 Example request:
 
@@ -32,19 +32,19 @@ Example request:
 Example response:
 
 ```json
-{"reply": "Your favourite colour is blue."}
+{"reply": "Your favourite colour is blue.", "usage_remaining": 49, "daily_limit": 50, "plan": "free"}
 ```
 
-The API accepts up to 24 recent user/assistant messages per request. This is temporary request context supplied by the app; it is not a saved account history. The Responses API request uses `store=False`.
+The API accepts up to 24 recent user/assistant messages per request. This is temporary request context supplied by the app; saved conversation history is managed separately. The Responses API request uses `store=False`. Chat requires a verified account and is subject to a per-account UTC-day request quota.
 
 ## Configuration
 
 - `OPENAI_API_KEY`: required server-side secret.
-- `OPENAI_MODEL`: optional model override; defaults to `gpt-6-luna`.
+- `OPENAI_MODEL`: optional model override; set this to a model available to your OpenAI project.
 
 ## Before public launch
 
-Add authentication, per-user rate limits, usage limits, abuse monitoring, HTTPS, and operational monitoring before exposing the backend publicly. Configure provider spending limits. Never commit a real `.env` file or put provider keys in Flutter/Dart code.
+Configure HTTPS, persistent backups, provider spending limits, account/IP rate limits, abuse monitoring, and operational monitoring before exposing the backend publicly. Configure provider spending limits. Never commit a real `.env` file or put provider keys in Flutter/Dart code.
 
 
 ## Account API (initial backend foundation)
@@ -59,7 +59,7 @@ Add authentication, per-user rate limits, usage limits, abuse monitoring, HTTPS,
 
 Set a unique `AUTH_SECRET_KEY` (at least 32 characters) and a persistent `AUTH_DATABASE_PATH` on the backend host. Passwords are stored as Argon2 password hashes, not plaintext. Access tokens expire after 24 hours. Use HTTPS in production.
 
-This is an initial account API foundation, not a complete production identity system. Add email verification, password reset, login rate limiting, refresh-token rotation, account deletion, backups, and security monitoring before public launch. The Flutter app stores chats locally for offline access and synchronizes them with these endpoints when a valid session and server connection are available.
+This is an initial account API foundation, not a complete production identity system. Add login rate limiting, refresh-token rotation, account deletion, backups, and security monitoring before public launch. The Flutter app stores chats locally for offline access and synchronizes them with these endpoints when a valid session and server connection are available.
 
 
 ## Email verification and password recovery
