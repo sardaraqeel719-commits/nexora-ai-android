@@ -79,6 +79,7 @@ def test_chat_passes_context_and_disables_provider_storage(monkeypatch, tmp_path
         responses = FakeResponses()
 
     monkeypatch.setattr(main, "client", FakeClient())
+    monkeypatch.setattr(main, "MODEL", "test-model")
     payload = {
         "messages": [
             {"role": "user", "content": "What color is the car?"},
@@ -352,3 +353,17 @@ def test_admin_subscription_rejects_unknown_account(monkeypatch, tmp_path):
             json={"user_id": 999, "plan": "pro", "days": 7},
         )
     assert response.status_code == 404
+
+
+def test_chat_requires_explicit_model_configuration(monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "client", object())
+    monkeypatch.setattr(main, "MODEL", "")
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/chat",
+            json={"messages": [{"role": "user", "content": "Hello"}]},
+            headers=headers,
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "AI service is not configured on the server."
