@@ -87,20 +87,15 @@ def get_conversation(
 
 @router.put("/{conversation_id}")
 def save_conversation(
-    conversation_id: str,
+    conversation_id: str = ApiPath(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"),
     payload: ConversationPayload,
     user: UserResponse = Depends(get_current_user),
 ):
     messages = [message.model_dump() for message in payload.messages]
     with _connect() as connection:
         _ensure_table(connection)
-        existing = connection.execute(
-            "SELECT user_id FROM conversations WHERE id = ?",
-            (conversation_id,),
-        ).fetchone()
-        if existing is not None and existing["user_id"] != user.id:
-            raise HTTPException(status_code=404, detail="Conversation not found.")
-        connection.execute(
+        connection.execute("BEGIN IMMEDIATE")
+        cursor = connection.execute(
             """
             INSERT INTO conversations (id, user_id, title, updated_at, messages_json)
             VALUES (?, ?, ?, ?, ?)
@@ -108,6 +103,7 @@ def save_conversation(
                 title = excluded.title,
                 updated_at = excluded.updated_at,
                 messages_json = excluded.messages_json
+            WHERE conversations.user_id = excluded.user_id
             """,
             (
                 conversation_id,
@@ -117,12 +113,14 @@ def save_conversation(
                 json.dumps(messages, ensure_ascii=False),
             ),
         )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
     return {"status": "saved", "id": conversation_id}
 
 
 @router.delete("/{conversation_id}")
 def delete_conversation(
-    conversation_id: str,
+    conversation_id: str = ApiPath(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"),
     user: UserResponse = Depends(get_current_user),
 ):
     with _connect() as connection:
