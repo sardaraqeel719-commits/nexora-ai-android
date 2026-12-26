@@ -38,11 +38,15 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Generate complete Android Gradle wrapper
+      - name: Generate Android Gradle wrapper without overwriting app sources
         run: |
-          cp pubspec.yaml /tmp/nexora-pubspec.yaml
-          flutter create --platforms=android --org com.nexoraai --project-name app --overwrite .
-          cp /tmp/nexora-pubspec.yaml pubspec.yaml
+          flutter create --platforms=android --org com.nexoraai --project-name app /tmp/nexora-wrapper
+          mkdir -p android/gradle/wrapper
+          cp /tmp/nexora-wrapper/android/gradlew android/gradlew
+          cp /tmp/nexora-wrapper/android/gradlew.bat android/gradlew.bat
+          cp /tmp/nexora-wrapper/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
+          cp /tmp/nexora-wrapper/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/gradle-wrapper.properties
+          chmod +x android/gradlew
           grep -q 'applicationId = "com.nexoraai.app"' android/app/build.gradle.kts
       - name: Install Flutter dependencies
         run: flutter pub get
