@@ -43,9 +43,16 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate complete Android Gradle wrapper
+        run: |
+          flutter create --platforms=android --org com.nexoraai --project-name app --overwrite .
+          git checkout -- pubspec.yaml
+          grep -q 'applicationId = "com.nexoraai.app"' android/app/build.gradle.kts
       - name: Install Flutter dependencies
         run: flutter pub get
       - name: Analyze Dart code
         run: flutter analyze
       - name: Run Flutter tests
         run: flutter test
+      - name: Build Android debug app bundle
+        run: flutter build appbundle --debug
