@@ -183,7 +183,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     fontWeight: FontWeight.bold)),
                             SizedBox(height: 8),
                             Text(
-                              'Ask a question. Your conversations are saved on this device.',
+                              'Ask a question. Chats save on this device and sync to your account when online.',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: Colors.white70),
                             ),
