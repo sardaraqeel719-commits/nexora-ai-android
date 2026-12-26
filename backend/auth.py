@@ -196,6 +196,7 @@ def _issue_action_token(user_id: int, purpose: str) -> str:
 def _consume_action_token(raw_token: str, purpose: str):
     now = datetime.now(timezone.utc)
     with _connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
             """
             SELECT id, user_id, expires_at FROM auth_action_tokens
