@@ -56,3 +56,8 @@ Configure HTTPS, persistent backups, provider spending limits, account/IP rate l
 ## Android platform
 
 The initial Android source scaffold now uses application ID `com.nexoraai.app` and includes the Flutter Kotlin entry point, Gradle Kotlin DSL configuration, and Google Play Billing Flutter dependency. The scaffold still needs the Flutter-generated Gradle wrapper scripts/JAR and an actual Android build verification before it can be considered release-ready. See `android/README.md` and `backend/BILLING_SETUP.md`.
+
+
+## Backend deployment
+
+The API container build and secure deployment instructions are in [backend/DEPLOYMENT.md](backend/DEPLOYMENT.md). A live deployment still requires a hosting provider, persistent storage, and private API/SMTP secrets.
