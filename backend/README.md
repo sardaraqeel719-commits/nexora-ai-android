@@ -79,3 +79,15 @@ Account endpoints:
 - `POST /v1/auth/reset-password` — consumes the reset token and changes the password.
 
 Action tokens are stored as SHA-256 hashes, expire after 30 minutes, and are single-use. Passwords remain Argon2-hashed. Delivery is performed over SMTP with TLS. Configure SMTP credentials with your hosting provider's secret manager; do not commit real credentials. Add provider-level rate limits, monitoring, and abuse controls before public launch.
+
+
+## Authenticated AI chat and daily usage
+
+- `POST /v1/chat` requires a verified account bearer token.
+- `GET /v1/usage` returns the account's UTC-day request count, remaining allowance, and reset boundary.
+- `DAILY_CHAT_LIMIT` controls the per-account daily request allowance (default 50; accepted configuration range 1–10000).
+- Usage is stored per account and UTC date in SQLite. Reservations are serialized with an immediate transaction to prevent concurrent requests from exceeding the allowance.
+- The mobile app reads its session token from Android secure storage and sends it in the Authorization header. The OpenAI key is never shipped in the app.
+- Chat responses include `usage_remaining` and `daily_limit`; limit exhaustion returns HTTP 429.
+
+This is a basic request-count quota, not a billing meter or token-cost budget. Add IP/account rate limiting, abuse detection, provider spend caps, and operational monitoring before public launch. Requests are counted when accepted by the quota gate, including requests that later fail at the provider.
