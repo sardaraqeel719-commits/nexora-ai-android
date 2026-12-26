@@ -6,7 +6,7 @@ NEXORA AI is an Android-first, Flutter-based all-in-one AI assistant.
 
 ## Current project status
 
-The repository contains a Flutter starter UI, a chat screen/client, and an initial FastAPI backend gateway. The chat client can call the backend when `API_BASE_URL` is configured. A working AI response still requires a deployed/running backend and a valid server-side OpenAI API key.
+The repository contains the Flutter Android app, guided tool-to-chat shortcuts, voice input, Android text-to-speech replies, account screens, chat history, and a FastAPI backend. CI runs Dart analysis, Flutter tests, backend tests, and an Android debug app-bundle build. A live AI response still requires a deployed backend, a valid server-side OpenAI API key, and `API_BASE_URL` configured in the app build.
 
 The project is not yet production-ready. The app includes email/password registration and sign-in, email verification, password recovery, secure device token storage, account-scoped conversation sync, authenticated AI chat, per-account daily quotas, and a Plans & Usage dashboard. Free, Premium, and Pro entitlements exist on the backend, but paid purchases are not enabled. See `backend/BILLING_SETUP.md` for the Google Play Billing implementation plan and current release blockers.
 
@@ -36,7 +36,7 @@ The mobile account screens use the same `API_BASE_URL` build-time setting as cha
 
 - AI chat and conversation history
 - Multilingual conversations and translation
-- Voice input and spoken responses
+- Voice input and spoken AI responses (implemented; verify on physical devices)
 - Image understanding and image generation
 - PDF and document understanding
 - Writing, summaries, and email assistance
@@ -55,7 +55,7 @@ Configure HTTPS, persistent backups, provider spending limits, account/IP rate l
 
 ## Android platform
 
-The initial Android source scaffold now uses application ID `com.nexoraai.app` and includes the Flutter Kotlin entry point, Gradle Kotlin DSL configuration, and Google Play Billing Flutter dependency. The scaffold still needs the Flutter-generated Gradle wrapper scripts/JAR and an actual Android build verification before it can be considered release-ready. See `android/README.md` and `backend/BILLING_SETUP.md`.
+The Android app uses application ID `com.nexoraai.app`. CI generates the Gradle wrapper in its build workspace, then analyzes, tests, and builds a debug AAB. The wrapper scripts/JAR are not committed to the repository, and a signed release build and physical-device QA are still required. Google Play Billing is not yet connected to verified purchases; the dependency is present, but no live paid plans are enabled. See `android/README.md` and `backend/BILLING_SETUP.md`.
 
 
 ## Backend deployment
