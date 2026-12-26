@@ -60,3 +60,22 @@ Add authentication, per-user rate limits, usage limits, abuse monitoring, HTTPS,
 Set a unique `AUTH_SECRET_KEY` (at least 32 characters) and a persistent `AUTH_DATABASE_PATH` on the backend host. Passwords are stored as Argon2 password hashes, not plaintext. Access tokens expire after 24 hours. Use HTTPS in production.
 
 This is an initial account API foundation, not a complete production identity system. Add email verification, password reset, login rate limiting, refresh-token rotation, account deletion, backups, and security monitoring before public launch. The Flutter app stores chats locally for offline access and synchronizes them with these endpoints when a valid session and server connection are available.
+
+
+## Email verification and password recovery
+
+Configure SMTP before enabling account registration:
+
+- `SMTP_HOST`, `SMTP_PORT` (587 for STARTTLS or 465 for TLS)
+- `SMTP_USERNAME`, `SMTP_PASSWORD`
+- `EMAIL_FROM`
+
+Account endpoints:
+
+- `POST /v1/auth/register` — creates an unverified account and emails a one-time verification token.
+- `POST /v1/auth/verify-email` — consumes the token and returns a session token.
+- `POST /v1/auth/resend-verification` — sends a new verification token when verification is pending.
+- `POST /v1/auth/forgot-password` — sends a one-time password reset token. The response does not disclose whether the email exists.
+- `POST /v1/auth/reset-password` — consumes the reset token and changes the password.
+
+Action tokens are stored as SHA-256 hashes, expire after 30 minutes, and are single-use. Passwords remain Argon2-hashed. Delivery is performed over SMTP with TLS. Configure SMTP credentials with your hosting provider's secret manager; do not commit real credentials. Add provider-level rate limits, monitoring, and abuse controls before public launch.
