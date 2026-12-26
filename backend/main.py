@@ -8,6 +8,7 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
 from auth import router as auth_router
+from conversations import router as conversations_router
 
 load_dotenv()
 API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
@@ -37,6 +38,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="NEXORA AI API", version="0.3.0", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(conversations_router)
 
 
 @app.get("/health")
