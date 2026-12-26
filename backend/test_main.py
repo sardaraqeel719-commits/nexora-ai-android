@@ -12,33 +12,62 @@ def test_health_endpoint():
     assert response.json()["status"] == "ok"
 
 
-def test_chat_requires_server_api_key(monkeypatch):
-    monkeypatch.setattr(main, "client", None)
+def _verified_chat_user(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv("DAILY_CHAT_LIMIT", "2")
+    monkeypatch.setattr("auth._send_email", lambda *args: None)
+    client.post(
+        "/v1/auth/register",
+        json={"email": "chat@example.com", "password": "long-secure-password"},
+    )
+    import auth
+    token = auth._issue_action_token(1, "verify_email")
+    verified = client.post("/v1/auth/verify-email", json={"token": token})
+    return {"Authorization": f"Bearer {verified.json()['access_token']}"}
+
+
+def test_chat_requires_authentication():
     with TestClient(main.app) as client:
         response = client.post(
             "/v1/chat",
             json={"messages": [{"role": "user", "content": "Hello"}]},
         )
+    assert response.status_code == 401
+
+
+def test_chat_requires_server_api_key(monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "client", None)
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/chat",
+            json={"messages": [{"role": "user", "content": "Hello"}]},
+            headers=headers,
+        )
     assert response.status_code == 503
 
 
-def test_chat_rejects_invalid_role():
+def test_chat_rejects_invalid_role(monkeypatch, tmp_path):
     with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
         response = client.post(
             "/v1/chat",
             json={"messages": [{"role": "system", "content": "Not allowed"}]},
+            headers=headers,
         )
     assert response.status_code == 422
 
 
-def test_chat_rejects_more_than_24_turns():
+def test_chat_rejects_more_than_24_turns(monkeypatch, tmp_path):
     messages = [{"role": "user", "content": "Hello"}] * 25
     with TestClient(main.app) as client:
-        response = client.post("/v1/chat", json={"messages": messages})
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post("/v1/chat", json={"messages": messages}, headers=headers)
     assert response.status_code == 422
 
 
-def test_chat_passes_context_and_disables_provider_storage(monkeypatch):
+def test_chat_passes_context_and_disables_provider_storage(monkeypatch, tmp_path):
     captured = {}
 
     class FakeResponses:
@@ -58,12 +87,39 @@ def test_chat_passes_context_and_disables_provider_storage(monkeypatch):
         ]
     }
     with TestClient(main.app) as client:
-        response = client.post("/v1/chat", json=payload)
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post("/v1/chat", json=payload, headers=headers)
 
     assert response.status_code == 200
-    assert response.json() == {"reply": "A blue car."}
+    assert response.json() == {
+        "reply": "A blue car.",
+        "usage_remaining": 1,
+        "daily_limit": 2,
+    }
     assert captured["input"] == payload["messages"]
     assert captured["store"] is False
+
+
+def test_daily_chat_limit_is_enforced_per_account(monkeypatch, tmp_path):
+    class FakeResponses:
+        async def create(self, **kwargs):
+            return SimpleNamespace(output_text="Hello.")
+
+    class FakeClient:
+        responses = FakeResponses()
+
+    monkeypatch.setattr(main, "client", FakeClient())
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        payload = {"messages": [{"role": "user", "content": "Hello"}]}
+        assert client.post("/v1/chat", json=payload, headers=headers).status_code == 200
+        assert client.post("/v1/chat", json=payload, headers=headers).status_code == 200
+        limited = client.post("/v1/chat", json=payload, headers=headers)
+        assert limited.status_code == 429
+        assert limited.json()["detail"]["code"] == "daily_limit_reached"
+        usage = client.get("/v1/usage", headers=headers)
+        assert usage.json()["usage_today"] == 2
+        assert usage.json()["usage_remaining"] == 0
 
 
 
