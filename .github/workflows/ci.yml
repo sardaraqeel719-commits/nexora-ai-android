@@ -13,13 +13,16 @@ jobs:
   backend:
     name: Backend tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Download source archive (SHA-256 Git repository compatible)
         run: curl -fL "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" | tar -xz --strip-components=1
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -28,8 +31,9 @@ jobs:
         run: pytest -q backend
 
   flutter:
-    name: Flutter analyze and tests
+    name: Flutter analyze, tests, and Android build
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Download source archive (SHA-256 Git repository compatible)
         run: curl -fL "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" | tar -xz --strip-components=1
@@ -37,6 +41,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.4"
           cache: true
       - name: Generate Android Gradle wrapper without overwriting app sources
         run: |
@@ -56,3 +61,10 @@ jobs:
         run: flutter test
       - name: Build Android debug app bundle
         run: flutter build appbundle --debug
+      - name: Upload Android debug app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexora-ai-debug-aab-${{ github.sha }}
+          path: build/app/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: error
+          retention-days: 7
