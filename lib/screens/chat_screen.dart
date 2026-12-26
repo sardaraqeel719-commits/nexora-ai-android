@@ -25,6 +25,7 @@ class _ChatScreenState extends State<ChatScreen> {
   late String? _conversationId = widget.conversationId;
   bool _isSending = false;
   bool _isLoading = true;
+  String? _usageLabel;
 
   @override
   void initState() {
@@ -110,9 +111,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 'content': message.text,
               })
           .toList(growable: false);
-      final answer = await _service.sendMessages(requestMessages);
+      final result = await _service.sendMessages(requestMessages);
       if (!mounted) return;
-      setState(() => _messages.add(_ChatMessage(text: answer, isUser: false)));
+      setState(() {
+        _messages.add(_ChatMessage(text: result.reply, isUser: false));
+        _usageLabel = 'Daily messages remaining: ${result.usageRemaining} / ${result.dailyLimit}';
+      });
       await _saveMessages();
     } catch (error) {
       if (!mounted) return;
@@ -156,6 +160,14 @@ class _ChatScreenState extends State<ChatScreen> {
                     style:
                         TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
               ),
+              if (_usageLabel != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Text(
+                    _usageLabel!,
+                    style: const TextStyle(fontSize: 10, color: Colors.white60),
+                  ),
+                ),
               IconButton(
                 onPressed: _startNewChat,
                 tooltip: 'New chat',
