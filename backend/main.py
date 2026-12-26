@@ -15,7 +15,7 @@ from conversations import router as conversations_router
 
 load_dotenv()
 API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
-MODEL = os.getenv("OPENAI_MODEL", "gpt-6-luna").strip()
+MODEL = os.getenv("OPENAI_MODEL", "").strip()
 client = AsyncOpenAI(api_key=API_KEY) if API_KEY else None
 
 
@@ -251,7 +251,7 @@ async def chat(
     user: UserResponse = Depends(get_current_user),
 ):
     remaining, limit, plan = _reserve_chat_request(user.id)
-    if client is None:
+    if client is None or not MODEL:
         raise HTTPException(status_code=503, detail="AI service is not configured on the server.")
 
     conversation = [
