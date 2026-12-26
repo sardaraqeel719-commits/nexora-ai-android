@@ -7,7 +7,9 @@ void _noop() {}
 void main() {
   testWidgets('NEXORA AI sign-in screen renders', (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(home: AuthScreen(onAuthenticated: _noop)),
+      const MaterialApp(
+        home: AuthScreen(onAuthenticated: _noop, onPreview: _noop),
+      ),
     );
 
     expect(find.text('NEXORA AI'), findsOneWidget);
