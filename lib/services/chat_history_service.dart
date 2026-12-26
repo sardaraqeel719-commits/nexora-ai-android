@@ -36,7 +36,16 @@ class ChatHistoryService {
   static Future<List<Map<String, dynamic>>> _readLocal() async {
     final token = await _token();
     final preferences = await SharedPreferences.getInstance();
-    final raw = preferences.getString(_localKeyForToken(token));
+    final localKey = _localKeyForToken(token);
+    var raw = preferences.getString(localKey);
+    if (raw == null && (token == null || token.isEmpty)) {
+      // Preserve pre-account local history in the guest-only space.
+      raw = preferences.getString('nexora_chat_history_v1');
+      if (raw != null) {
+        await preferences.setString(localKey, raw);
+        await preferences.remove('nexora_chat_history_v1');
+      }
+    }
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
