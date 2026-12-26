@@ -70,6 +70,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _controller.dispose();
     _scrollController.dispose();
     _speech.stop();
+    _ttsChannel.invokeMethod<void>('stop');
     _service.close();
     super.dispose();
   }
@@ -99,6 +100,10 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _sendMessage() async {
     final prompt = _controller.text.trim();
     if (prompt.isEmpty || _isSending || _isLoading) return;
+    if (_isListening) {
+      await _speech.stop();
+      if (mounted) setState(() => _isListening = false);
+    }
     _conversationId ??= DateTime.now().microsecondsSinceEpoch.toString();
     setState(() {
       _messages.add(_ChatMessage(text: prompt, isUser: true));
@@ -231,9 +236,15 @@ class _ChatScreenState extends State<ChatScreen> {
               if (_usageLabel != null)
                 Padding(
                   padding: const EdgeInsets.only(right: 6),
-                  child: Text(
-                    _usageLabel!,
-                    style: const TextStyle(fontSize: 10, color: Colors.white60),
+                  child: SizedBox(
+                    width: 112,
+                    child: Text(
+                      _usageLabel!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(fontSize: 10, color: Colors.white60),
+                    ),
                   ),
                 ),
               IconButton(
