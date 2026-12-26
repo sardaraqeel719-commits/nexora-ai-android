@@ -1,6 +1,10 @@
+import hashlib
 import os
+import secrets
+import smtplib
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from pathlib import Path
 
 import jwt
@@ -14,6 +18,7 @@ bearer = HTTPBearer(auto_error=False)
 password_hash = PasswordHash.recommended()
 ALGORITHM = "HS256"
 TOKEN_LIFETIME_HOURS = 24
+ACTION_TOKEN_MINUTES = 30
 
 
 class RegisterRequest(BaseModel):
@@ -24,6 +29,18 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+
+
+class EmailActionRequest(BaseModel):
+    email: EmailStr
+
+
+class TokenActionRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
+
+
+class ResetPasswordRequest(TokenActionRequest):
+    new_password: str = Field(min_length=10, max_length=128)
 
 
 class UserResponse(BaseModel):
@@ -52,7 +69,28 @@ def _connect():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             email TEXT NOT NULL UNIQUE COLLATE NOCASE,
             password_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            is_verified INTEGER NOT NULL DEFAULT 0
+        )
+        """
+    )
+    columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(users)")
+    }
+    if "is_verified" not in columns:
+        connection.execute(
+            "ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 1"
+        )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS auth_action_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            purpose TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            expires_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
         )
         """
     )
@@ -82,6 +120,89 @@ def _create_token(user_id: int) -> TokenResponse:
     )
 
 
+def _hash_action_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _send_email(recipient: str, subject: str, body: str) -> None:
+    host = os.getenv("SMTP_HOST", "").strip()
+    username = os.getenv("SMTP_USERNAME", "").strip()
+    password = os.getenv("SMTP_PASSWORD", "")
+    sender = os.getenv("EMAIL_FROM", "").strip()
+    if not all((host, username, password, sender)):
+        raise HTTPException(
+            status_code=503,
+            detail="Email delivery is not configured on the server.",
+        )
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = sender
+    message["To"] = recipient
+    message.set_content(body)
+    port = int(os.getenv("SMTP_PORT", "587"))
+    try:
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, timeout=15) as smtp:
+                smtp.login(username, password)
+                smtp.send_message(message)
+        else:
+            with smtplib.SMTP(host, port, timeout=15) as smtp:
+                smtp.starttls()
+                smtp.login(username, password)
+                smtp.send_message(message)
+    except (OSError, smtplib.SMTPException):
+        raise HTTPException(
+            status_code=503,
+            detail="Email could not be delivered. Please try again later.",
+        )
+
+
+def _issue_action_token(user_id: int, purpose: str) -> str:
+    raw_token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(minutes=ACTION_TOKEN_MINUTES)
+    with _connect() as connection:
+        connection.execute(
+            "DELETE FROM auth_action_tokens WHERE user_id = ? AND purpose = ?",
+            (user_id, purpose),
+        )
+        connection.execute(
+            """
+            INSERT INTO auth_action_tokens
+                (user_id, purpose, token_hash, expires_at, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                purpose,
+                _hash_action_token(raw_token),
+                expires.isoformat(),
+                now.isoformat(),
+            ),
+        )
+    return raw_token
+
+
+def _consume_action_token(raw_token: str, purpose: str):
+    now = datetime.now(timezone.utc)
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT id, user_id, expires_at FROM auth_action_tokens
+            WHERE token_hash = ? AND purpose = ?
+            """,
+            (_hash_action_token(raw_token), purpose),
+        ).fetchone()
+        if row is None:
+            return None
+        connection.execute(
+            "DELETE FROM auth_action_tokens WHERE id = ?", (row["id"],)
+        )
+    if datetime.fromisoformat(row["expires_at"]) <= now:
+        return None
+    return row["user_id"]
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ) -> UserResponse:
@@ -101,14 +222,16 @@ def get_current_user(
 
     with _connect() as connection:
         row = connection.execute(
-            "SELECT id, email FROM users WHERE id = ?", (user_id,)
+            "SELECT id, email, is_verified FROM users WHERE id = ?", (user_id,)
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=401, detail="Account not found.")
+    if not row["is_verified"]:
+        raise HTTPException(status_code=403, detail="Verify your email to use your account.")
     return UserResponse(id=row["id"], email=row["email"])
 
 
-@router.post("/register", response_model=TokenResponse, status_code=201)
+@router.post("/register", status_code=202)
 def register(payload: RegisterRequest):
     _secret()
     email = str(payload.email).lower()
@@ -116,13 +239,91 @@ def register(payload: RegisterRequest):
     try:
         with _connect() as connection:
             cursor = connection.execute(
-                "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)",
+                """
+                INSERT INTO users (email, password_hash, created_at, is_verified)
+                VALUES (?, ?, ?, 0)
+                """,
                 (email, hashed, datetime.now(timezone.utc).isoformat()),
             )
             user_id = cursor.lastrowid
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    token = _issue_action_token(user_id, "verify_email")
+    _send_email(
+        email,
+        "Verify your NEXORA AI account",
+        f"Your NEXORA AI verification token is:\n\n{token}\n\n"
+        f"It expires in {ACTION_TOKEN_MINUTES} minutes. If you did not create this account, ignore this email.",
+    )
+    return {"status": "verification_sent", "message": "Check your email for a verification token."}
+
+
+@router.post("/verify-email", response_model=TokenResponse)
+def verify_email(payload: TokenActionRequest):
+    user_id = _consume_action_token(payload.token, "verify_email")
+    if user_id is None:
+        raise HTTPException(status_code=400, detail="The verification token is invalid or expired.")
+    with _connect() as connection:
+        connection.execute("UPDATE users SET is_verified = 1 WHERE id = ?", (user_id,))
+        row = connection.execute("SELECT is_verified FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row is None or not row["is_verified"]:
+        raise HTTPException(status_code=400, detail="Email verification could not be completed.")
     return _create_token(user_id)
+
+
+@router.post("/resend-verification", status_code=202)
+def resend_verification(payload: EmailActionRequest):
+    email = str(payload.email).lower()
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT id, is_verified FROM users WHERE email = ? COLLATE NOCASE",
+            (email,),
+        ).fetchone()
+    if row is not None and not row["is_verified"]:
+        token = _issue_action_token(row["id"], "verify_email")
+        _send_email(
+            email,
+            "Your NEXORA AI verification token",
+            f"Your verification token is:\n\n{token}\n\n"
+            f"It expires in {ACTION_TOKEN_MINUTES} minutes.",
+        )
+    return {"status": "accepted", "message": "If verification is pending, an email will be sent."}
+
+
+@router.post("/forgot-password", status_code=202)
+def forgot_password(payload: EmailActionRequest):
+    email = str(payload.email).lower()
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT id FROM users WHERE email = ? COLLATE NOCASE",
+            (email,),
+        ).fetchone()
+    if row is not None:
+        token = _issue_action_token(row["id"], "reset_password")
+        _send_email(
+            email,
+            "Reset your NEXORA AI password",
+            f"Your password reset token is:\n\n{token}\n\n"
+            f"It expires in {ACTION_TOKEN_MINUTES} minutes. If you did not request this, ignore this email.",
+        )
+    return {"status": "accepted", "message": "If the account exists, a reset email will be sent."}
+
+
+@router.post("/reset-password")
+def reset_password(payload: ResetPasswordRequest):
+    user_id = _consume_action_token(payload.token, "reset_password")
+    if user_id is None:
+        raise HTTPException(status_code=400, detail="The reset token is invalid or expired.")
+    hashed = password_hash.hash(payload.new_password)
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (hashed, user_id),
+        )
+        connection.execute(
+            "DELETE FROM auth_action_tokens WHERE user_id = ?", (user_id,)
+        )
+    return {"status": "password_updated", "message": "Your password has been updated. Please sign in again."}
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -130,11 +331,13 @@ def login(payload: LoginRequest):
     _secret()
     with _connect() as connection:
         row = connection.execute(
-            "SELECT id, email, password_hash FROM users WHERE email = ? COLLATE NOCASE",
+            "SELECT id, email, password_hash, is_verified FROM users WHERE email = ? COLLATE NOCASE",
             (str(payload.email),),
         ).fetchone()
     if row is None or not password_hash.verify(payload.password, row["password_hash"]):
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+    if not row["is_verified"]:
+        raise HTTPException(status_code=403, detail="Please verify your email before signing in.")
     return _create_token(row["id"])
 
 
