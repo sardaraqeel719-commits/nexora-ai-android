@@ -136,7 +136,7 @@ void main() {
 
       await expectLater(
         service.sendMessages([
-          {'role': 'user', 'content': 'x' * 8001}
+          {'role': 'user', 'content': List.filled(8001, 'x').join()}
         ]),
         throwsA(isA<Exception>().having(
           (error) => error.toString(),
