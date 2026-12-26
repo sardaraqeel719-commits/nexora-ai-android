@@ -7,6 +7,8 @@ from fastapi import FastAPI, HTTPException
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
+from auth import router as auth_router
+
 load_dotenv()
 API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 MODEL = os.getenv("OPENAI_MODEL", "gpt-6-luna").strip()
@@ -33,7 +35,8 @@ async def lifespan(_: FastAPI):
         await client.close()
 
 
-app = FastAPI(title="NEXORA AI API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="NEXORA AI API", version="0.3.0", lifespan=lifespan)
+app.include_router(auth_router)
 
 
 @app.get("/health")
