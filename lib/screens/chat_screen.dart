@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_tts/flutter_tts.dart';
+import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../services/chat_history_service.dart';
@@ -25,8 +25,8 @@ class _ChatScreenState extends State<ChatScreen> {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
   final _service = ChatService();
+  static const MethodChannel _ttsChannel = MethodChannel('com.nexoraai.app/tts');
   final stt.SpeechToText _speech = stt.SpeechToText();
-  final FlutterTts _tts = FlutterTts();
   final List<_ChatMessage> _messages = [];
   late String? _conversationId = widget.conversationId;
   bool _isSending = false;
@@ -70,7 +70,6 @@ class _ChatScreenState extends State<ChatScreen> {
     _controller.dispose();
     _scrollController.dispose();
     _speech.stop();
-    _tts.stop();
     _service.close();
     super.dispose();
   }
@@ -192,8 +191,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _speak(String text) async {
     try {
-      await _tts.stop();
-      await _tts.speak(text);
+      await _ttsChannel.invokeMethod<void>('speak', {'text': text});
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
