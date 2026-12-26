@@ -64,3 +64,42 @@ def test_chat_passes_context_and_disables_provider_storage(monkeypatch):
     assert response.json() == {"reply": "A blue car."}
     assert captured["input"] == payload["messages"]
     assert captured["store"] is False
+
+
+def test_register_login_and_current_user(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    with TestClient(main.app) as client:
+        registered = client.post(
+            "/v1/auth/register",
+            json={"email": "person@example.com", "password": "long-secure-password"},
+        )
+        assert registered.status_code == 201
+        token = registered.json()["access_token"]
+        profile = client.get(
+            "/v1/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert profile.status_code == 200
+        assert profile.json()["email"] == "person@example.com"
+        logged_in = client.post(
+            "/v1/auth/login",
+            json={"email": "PERSON@example.com", "password": "long-secure-password"},
+        )
+        assert logged_in.status_code == 200
+
+
+def test_register_rejects_duplicate_email(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    with TestClient(main.app) as client:
+        payload = {"email": "person@example.com", "password": "long-secure-password"}
+        assert client.post("/v1/auth/register", json=payload).status_code == 201
+        assert client.post("/v1/auth/register", json=payload).status_code == 409
+
+
+def test_profile_requires_token(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    with TestClient(main.app) as client:
+        assert client.get("/v1/auth/me").status_code == 401
