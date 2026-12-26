@@ -8,11 +8,13 @@ import '../services/chat_service.dart';
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
+    this.previewOnly = false,
     this.conversationId,
     this.initialPrompt,
     this.onConversationChanged,
   });
 
+  final bool previewOnly;
   final String? conversationId;
   final String? initialPrompt;
   final ValueChanged<String?>? onConversationChanged;
@@ -100,6 +102,14 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _sendMessage() async {
     final prompt = _controller.text.trim();
     if (prompt.isEmpty || _isSending || _isLoading) return;
+    if (widget.previewOnly) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Live AI chat is not connected in preview mode. Sign in after the backend is configured.'),
+        ),
+      );
+      return;
+    }
     if (_isListening) {
       await _speech.stop();
       if (mounted) setState(() => _isListening = false);
