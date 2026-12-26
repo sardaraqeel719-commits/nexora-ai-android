@@ -288,3 +288,61 @@ def test_conversation_sync_requires_authentication(monkeypatch, tmp_path):
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
     with TestClient(main.app) as client:
         assert client.get("/v1/conversations").status_code == 401
+
+
+def test_plan_catalog_discloses_payment_is_not_enabled():
+    with TestClient(main.app) as client:
+        response = client.get("/v1/plans")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["payment_enabled"] is False
+    assert [plan["id"] for plan in data["plans"]] == ["free", "premium", "pro"]
+
+
+def test_free_plan_and_admin_upgrade(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv("PREMIUM_ADMIN_KEY", "test-admin-key-for-premium")
+    monkeypatch.setenv("FREE_DAILY_CHAT_LIMIT", "2")
+    monkeypatch.setenv("PREMIUM_DAILY_CHAT_LIMIT", "20")
+    monkeypatch.setattr("auth._send_email", lambda *args: None)
+    with TestClient(main.app) as client:
+        client.post("/v1/auth/register", json={
+            "email": "plans@example.com", "password": "long-secure-password"
+        })
+        import auth
+        token = auth._issue_action_token(1, "verify_email")
+        verified = client.post("/v1/auth/verify-email", json={"token": token})
+        headers = {"Authorization": f"Bearer {verified.json()['access_token']}"}
+        initial = client.get("/v1/subscription", headers=headers)
+        assert initial.status_code == 200
+        assert initial.json()["plan"] == "free"
+        assert initial.json()["daily_limit"] == 2
+        denied = client.post(
+            "/v1/admin/subscriptions",
+            headers={"X-Admin-Key": "wrong"},
+            json={"user_id": 1, "plan": "premium", "days": 30},
+        )
+        assert denied.status_code == 401
+        granted = client.post(
+            "/v1/admin/subscriptions",
+            headers={"X-Admin-Key": "test-admin-key-for-premium"},
+            json={"user_id": 1, "plan": "premium", "days": 30},
+        )
+        assert granted.status_code == 200
+        upgraded = client.get("/v1/subscription", headers=headers)
+        assert upgraded.json()["plan"] == "premium"
+        assert upgraded.json()["daily_limit"] == 20
+
+
+def test_admin_subscription_rejects_unknown_account(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv("PREMIUM_ADMIN_KEY", "test-admin-key-for-premium")
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/admin/subscriptions",
+            headers={"X-Admin-Key": "test-admin-key-for-premium"},
+            json={"user_id": 999, "plan": "pro", "days": 7},
+        )
+    assert response.status_code == 404
