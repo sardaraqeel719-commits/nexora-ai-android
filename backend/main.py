@@ -50,8 +50,9 @@ class AdminSubscriptionGrant(BaseModel):
 
 def _plan_limit(plan: str) -> int:
     config = PLAN_CATALOG.get(plan, PLAN_CATALOG["free"])
+    fallback = os.getenv("DAILY_CHAT_LIMIT", str(config["default"])) if plan == "free" else str(config["default"])
     try:
-        return max(1, min(int(os.getenv(config["env"], str(config["default"]))), 10000))
+        return max(1, min(int(os.getenv(config["env"], fallback)), 10000))
     except ValueError:
         return config["default"]
 
@@ -137,7 +138,7 @@ async def lifespan(_: FastAPI):
         await client.close()
 
 
-app = FastAPI(title="NEXORA AI API", version="0.4.0", lifespan=lifespan)
+app = FastAPI(title="NEXORA AI API", version="0.5.0", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(conversations_router)
 
