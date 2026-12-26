@@ -17,11 +17,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
+      - name: Download source archive (SHA-256 Git repository compatible)
+        run: curl -fL "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" | tar -xz --strip-components=1
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -37,11 +34,8 @@ jobs:
     name: Flutter analyze and tests
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
+      - name: Download source archive (SHA-256 Git repository compatible)
+        run: curl -fL "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" | tar -xz --strip-components=1
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -49,8 +43,9 @@ jobs:
           cache: true
       - name: Generate complete Android Gradle wrapper
         run: |
+          cp pubspec.yaml /tmp/nexora-pubspec.yaml
           flutter create --platforms=android --org com.nexoraai --project-name app --overwrite .
-          git checkout -- pubspec.yaml
+          cp /tmp/nexora-pubspec.yaml pubspec.yaml
           grep -q 'applicationId = "com.nexoraai.app"' android/app/build.gradle.kts
       - name: Install Flutter dependencies
         run: flutter pub get
