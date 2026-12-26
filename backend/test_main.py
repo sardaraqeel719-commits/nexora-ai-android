@@ -213,6 +213,20 @@ def test_reset_password_token_is_single_use(monkeypatch, tmp_path):
         ).status_code == 401
 
 
+
+def test_login_rate_limit_blocks_repeated_attempts(monkeypatch, tmp_path):
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        del headers
+        payload = {"email": "chat@example.com", "password": "incorrect-password"}
+        for _ in range(10):
+            response = client.post("/v1/auth/login", json=payload)
+            assert response.status_code == 401
+        limited = client.post("/v1/auth/login", json=payload)
+        assert limited.status_code == 429
+        assert int(limited.headers["Retry-After"]) > 0
+
+
 def test_forgot_password_does_not_reveal_unknown_email(monkeypatch, tmp_path):
     monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
