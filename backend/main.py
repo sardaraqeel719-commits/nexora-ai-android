@@ -85,7 +85,7 @@ def _daily_limit() -> int:
         return 50
 
 
-def _reserve_chat_request(user_id: int) -> tuple[int, int, str]:
+def _reserve_chat_request(user_id: int) -> tuple[int, int, str, str]:
     plan, _ = _current_plan(user_id)
     limit = _plan_limit(plan)
     today = datetime.now(timezone.utc).date().isoformat()
@@ -128,7 +128,7 @@ def _reserve_chat_request(user_id: int) -> tuple[int, int, str]:
             """,
             (user_id, today, used),
         )
-    return limit - used, limit, plan
+    return limit - used, limit, plan, today
 
 
 def _release_chat_request(user_id: int, usage_date: str) -> None:
@@ -273,8 +273,7 @@ async def chat(
 ):
     if client is None or not MODEL:
         raise HTTPException(status_code=503, detail="AI service is not configured on the server.")
-    remaining, limit, plan = _reserve_chat_request(user.id)
-    usage_date = datetime.now(timezone.utc).date().isoformat()
+    remaining, limit, plan, usage_date = _reserve_chat_request(user.id)
 
     conversation = [
         {"role": turn.role, "content": turn.content.strip()}
