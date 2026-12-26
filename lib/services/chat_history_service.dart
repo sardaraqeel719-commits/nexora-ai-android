@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ChatHistoryService {
-  static const _storageKey = 'nexora_chat_history_v1';
+  static const _guestStorageKey = 'nexora_chat_history_v1_guest';
   static const _tokenKey = 'nexora_access_token';
   static const String _baseUrl = String.fromEnvironment('API_BASE_URL');
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
@@ -13,9 +13,30 @@ class ChatHistoryService {
 
   static Future<String?> _token() => _secureStorage.read(key: _tokenKey);
 
+  static String _localKeyForToken(String? token) {
+    if (token != null && token.isNotEmpty) {
+      try {
+        final parts = token.split('.');
+        if (parts.length == 3) {
+          final payload = jsonDecode(
+            utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+          ) as Map<String, dynamic>;
+          final userId = payload['sub']?.toString();
+          if (userId != null && userId.isNotEmpty) {
+            return 'nexora_chat_history_v1_user_$userId';
+          }
+        }
+      } catch (_) {
+        // Fall back to guest-only storage for an unreadable token.
+      }
+    }
+    return _guestStorageKey;
+  }
+
   static Future<List<Map<String, dynamic>>> _readLocal() async {
+    final token = await _token();
     final preferences = await SharedPreferences.getInstance();
-    final raw = preferences.getString(_storageKey);
+    final raw = preferences.getString(_localKeyForToken(token));
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
@@ -32,8 +53,12 @@ class ChatHistoryService {
   static Future<void> _writeLocal(
     List<Map<String, dynamic>> conversations,
   ) async {
+    final token = await _token();
     final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_storageKey, jsonEncode(conversations));
+    await preferences.setString(
+      _localKeyForToken(token),
+      jsonEncode(conversations),
+    );
   }
 
   static Future<List<Map<String, dynamic>>> getConversations() async {
