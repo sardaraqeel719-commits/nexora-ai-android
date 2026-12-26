@@ -20,6 +20,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
+    _service.close();
     super.dispose();
   }
 
@@ -35,16 +36,30 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollToBottom();
 
     try {
-      final answer = await _service.sendMessage(prompt);
+      // Send recent successful turns so follow-up questions have context.
+      final history = _messages
+          .where((message) => !message.isError)
+          .toList(growable: false);
+      final recent = history.length > 24
+          ? history.sublist(history.length - 24)
+          : history;
+      final requestMessages = recent
+          .map((message) => <String, String>{
+                'role': message.isUser ? 'user' : 'assistant',
+                'content': message.text,
+              })
+          .toList(growable: false);
+
+      final answer = await _service.sendMessages(requestMessages);
       if (!mounted) return;
       setState(() => _messages.add(_ChatMessage(text: answer, isUser: false)));
     } catch (error) {
       if (!mounted) return;
       setState(() => _messages.add(_ChatMessage(
-        text: error.toString().replaceFirst('Exception: ', ''),
-        isUser: false,
-        isError: true,
-      )));
+            text: error.toString().replaceFirst('Exception: ', ''),
+            isUser: false,
+            isError: true,
+          )));
     } finally {
       if (mounted) {
         setState(() => _isSending = false);
@@ -95,9 +110,11 @@ class _ChatScreenState extends State<ChatScreen> {
                             style: TextStyle(
                                 fontSize: 20, fontWeight: FontWeight.bold)),
                         SizedBox(height: 8),
-                        Text('Ask a question and NEXORA AI will respond when the secure backend is connected.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.white70)),
+                        Text(
+                          'Ask a question. NEXORA can use recent messages to understand follow-ups.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white70),
+                        ),
                       ],
                     ),
                   ),
@@ -134,7 +151,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               ? Border.all(color: Colors.orangeAccent)
                               : null,
                         ),
-                        child: Text(message.text),
+                        child: SelectableText(message.text),
                       ),
                     );
                   },
