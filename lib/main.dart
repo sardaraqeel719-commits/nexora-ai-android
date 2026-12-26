@@ -95,6 +95,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
   String? _activeConversationId;
+  String? _pendingPrompt;
   int _chatInstance = 0;
   final TextEditingController _promptController = TextEditingController();
 
@@ -118,8 +119,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _startNewChat() {
+    _startChatWithPrompt('');
+  }
+
+  void _startChatWithPrompt(String prompt) {
     setState(() {
       _activeConversationId = null;
+      _pendingPrompt = prompt.trim();
+      _promptController.clear();
       _chatInstance++;
       _selectedIndex = 1;
     });
@@ -158,13 +165,14 @@ class _HomeScreenState extends State<HomeScreen> {
             ChatScreen(
               key: ValueKey(_activeConversationId ?? 'new-chat-$_chatInstance'),
               conversationId: _activeConversationId,
+              initialPrompt: _pendingPrompt,
               onConversationChanged: (id) {
                 if (id == null) {
                   _startNewChat();
                 }
               },
             ),
-            _buildSimplePage('Tools', Icons.grid_view_rounded),
+            _buildTools(),
             HistoryScreen(
               isActive: _selectedIndex == 3,
               onOpenConversation: _openConversation,
@@ -235,12 +243,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     borderSide: BorderSide.none,
                   ),
                   suffixIcon: IconButton(
-                    onPressed: _startNewChat,
+                    onPressed: () => _startChatWithPrompt(_promptController.text),
                     icon: const Icon(Icons.send_rounded),
                     tooltip: 'Start AI Chat',
                   ),
                 ),
-                onSubmitted: (_) => _startNewChat(),
+                onSubmitted: _startChatWithPrompt,
               ),
             ],
           ),
@@ -259,12 +267,12 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisSpacing: 12,
           childAspectRatio: 1.35,
           children: [
-            _featureCard('Image Studio', Icons.image_outlined),
-            _featureCard('PDF Assistant', Icons.picture_as_pdf_outlined),
-            _featureCard('Translation', Icons.translate_rounded),
-            _featureCard('Writing', Icons.edit_note_rounded),
-            _featureCard('Study Help', Icons.school_outlined),
-            _featureCard('Web Research', Icons.travel_explore_rounded),
+            _featureCard('Translation', Icons.translate_rounded, 'Translate the text I provide. Ask me for the target language if it is missing.'),
+            _featureCard('Writing Assistant', Icons.edit_note_rounded, 'Help me write or improve a piece of writing. Ask about the audience and tone if needed.'),
+            _featureCard('Study Assistant', Icons.school_outlined, 'Teach me a topic step by step, use clear examples, and check my understanding.'),
+            _featureCard('Coding Assistant', Icons.code_rounded, 'Help me solve a programming problem. Explain the solution and provide correct code.'),
+            _featureCard('Math Solver', Icons.calculate_outlined, 'Solve my math problem step by step and explain the reasoning clearly.'),
+            _featureCard('Brainstorming', Icons.lightbulb_outline_rounded, 'Help me brainstorm practical, creative ideas for my goal.'),
           ],
         ),
         const SizedBox(height: 20),
@@ -283,10 +291,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _featureCard(String title, IconData icon) {
+  Widget _featureCard(String title, IconData icon, String prompt) {
     return InkWell(
       borderRadius: BorderRadius.circular(18),
-      onTap: () => _showComingSoon(title),
+      onTap: () => _startChatWithPrompt(prompt),
       child: Ink(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -303,6 +311,34 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildTools() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text('AI Tools', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        const Text('Choose a tool to start a guided AI conversation.', style: TextStyle(color: Colors.white70)),
+        const SizedBox(height: 18),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.2,
+          children: [
+            _featureCard('Translation', Icons.translate_rounded, 'Translate the text I provide. Ask me for the target language if it is missing.'),
+            _featureCard('Writing Assistant', Icons.edit_note_rounded, 'Help me write or improve a piece of writing. Ask about the audience and tone if needed.'),
+            _featureCard('Study Assistant', Icons.school_outlined, 'Teach me a topic step by step, use clear examples, and check my understanding.'),
+            _featureCard('Coding Assistant', Icons.code_rounded, 'Help me solve a programming problem. Explain the solution and provide correct code.'),
+            _featureCard('Math Solver', Icons.calculate_outlined, 'Solve my math problem step by step and explain the reasoning clearly.'),
+            _featureCard('Brainstorming', Icons.lightbulb_outline_rounded, 'Help me brainstorm practical, creative ideas for my goal.'),
+          ],
+        ),
+      ],
     );
   }
 
