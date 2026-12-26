@@ -13,5 +13,6 @@ void main() {
     expect(find.text('NEXORA AI'), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Explore app preview'), findsOneWidget);
   });
 }
