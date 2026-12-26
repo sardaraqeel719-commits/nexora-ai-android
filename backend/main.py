@@ -1,11 +1,12 @@
 import os
+import secrets
 import sqlite3
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
@@ -31,6 +32,49 @@ class ChatResponse(BaseModel):
     reply: str
     usage_remaining: int
     daily_limit: int
+    plan: str
+
+
+PLAN_CATALOG = {
+    "free": {"name": "Free", "env": "FREE_DAILY_CHAT_LIMIT", "default": 50},
+    "premium": {"name": "Premium", "env": "PREMIUM_DAILY_CHAT_LIMIT", "default": 500},
+    "pro": {"name": "Pro", "env": "PRO_DAILY_CHAT_LIMIT", "default": 2000},
+}
+
+
+class AdminSubscriptionGrant(BaseModel):
+    user_id: int = Field(gt=0)
+    plan: Literal["premium", "pro"]
+    days: int = Field(default=30, ge=1, le=365)
+
+
+def _plan_limit(plan: str) -> int:
+    config = PLAN_CATALOG.get(plan, PLAN_CATALOG["free"])
+    try:
+        return max(1, min(int(os.getenv(config["env"], str(config["default"]))), 10000))
+    except ValueError:
+        return config["default"]
+
+
+def _current_plan(user_id: int) -> tuple[str, str | None]:
+    with _connect() as connection:
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS user_subscriptions ("
+            "user_id INTEGER PRIMARY KEY, plan TEXT NOT NULL, "
+            "expires_at TEXT NOT NULL, updated_at TEXT NOT NULL, "
+            "FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE)"
+        )
+        row = connection.execute(
+            "SELECT plan, expires_at FROM user_subscriptions WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+    if row is None:
+        return "free", None
+    if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
+        return "free", row["expires_at"]
+    if row["plan"] not in ("premium", "pro"):
+        return "free", row["expires_at"]
+    return row["plan"], row["expires_at"]
 
 
 def _daily_limit() -> int:
@@ -40,8 +84,9 @@ def _daily_limit() -> int:
         return 50
 
 
-def _reserve_chat_request(user_id: int) -> tuple[int, int]:
-    limit = _daily_limit()
+def _reserve_chat_request(user_id: int) -> tuple[int, int, str]:
+    plan, _ = _current_plan(user_id)
+    limit = _plan_limit(plan)
     today = datetime.now(timezone.utc).date().isoformat()
     with _connect() as connection:
         connection.execute(
@@ -69,6 +114,7 @@ def _reserve_chat_request(user_id: int) -> tuple[int, int]:
                     "message": "You have reached today's chat limit. Please try again tomorrow.",
                     "daily_limit": limit,
                     "usage_remaining": 0,
+                    "plan": plan,
                 },
             )
         used += 1
@@ -81,7 +127,7 @@ def _reserve_chat_request(user_id: int) -> tuple[int, int]:
             """,
             (user_id, today, used),
         )
-    return limit - used, limit
+    return limit - used, limit, plan
 
 
 @asynccontextmanager
@@ -101,9 +147,22 @@ async def health():
     return {"status": "ok", "service": "nexora-ai-api"}
 
 
-@app.get("/v1/usage")
-async def usage(user: UserResponse = Depends(get_current_user)):
-    limit = _daily_limit()
+@app.get("/v1/plans")
+async def plans():
+    return {
+        "currency": "USD",
+        "payment_enabled": False,
+        "plans": [
+            {"id": key, "name": value["name"], "daily_chat_limit": _plan_limit(key)}
+            for key, value in PLAN_CATALOG.items()
+        ],
+    }
+
+
+@app.get("/v1/subscription")
+async def subscription(user: UserResponse = Depends(get_current_user)):
+    plan, expires_at = _current_plan(user.id)
+    limit = _plan_limit(plan)
     today = datetime.now(timezone.utc).date().isoformat()
     with _connect() as connection:
         row = connection.execute(
@@ -112,6 +171,49 @@ async def usage(user: UserResponse = Depends(get_current_user)):
         ).fetchone()
     used = row["request_count"] if row else 0
     return {
+        "plan": plan, "plan_name": PLAN_CATALOG[plan]["name"],
+        "status": "active" if plan != "free" else "free",
+        "expires_at": expires_at if plan != "free" else None,
+        "daily_limit": limit, "usage_today": used,
+        "usage_remaining": max(0, limit - used), "resets_at": "00:00 UTC",
+    }
+
+
+@app.post("/v1/admin/subscriptions")
+async def grant_subscription(
+    payload: AdminSubscriptionGrant,
+    x_admin_key: str | None = Header(default=None),
+):
+    admin_key = os.getenv("PREMIUM_ADMIN_KEY", "").strip()
+    if not admin_key or not x_admin_key or not secrets.compare_digest(admin_key, x_admin_key):
+        raise HTTPException(status_code=401, detail="Not authorized.")
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(days=payload.days)
+    with _connect() as connection:
+        if connection.execute("SELECT id FROM users WHERE id = ?", (payload.user_id,)).fetchone() is None:
+            raise HTTPException(status_code=404, detail="Account not found.")
+        connection.execute(
+            "INSERT INTO user_subscriptions (user_id, plan, expires_at, updated_at) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET "
+            "plan=excluded.plan, expires_at=excluded.expires_at, updated_at=excluded.updated_at",
+            (payload.user_id, payload.plan, expires.isoformat(), now.isoformat()),
+        )
+    return {"user_id": payload.user_id, "plan": payload.plan, "status": "active", "expires_at": expires.isoformat()}
+
+
+@app.get("/v1/usage")
+async def usage(user: UserResponse = Depends(get_current_user)):
+    plan, _ = _current_plan(user.id)
+    limit = _plan_limit(plan)
+    today = datetime.now(timezone.utc).date().isoformat()
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT request_count FROM chat_usage WHERE user_id = ? AND usage_date = ?",
+            (user.id, today),
+        ).fetchone()
+    used = row["request_count"] if row else 0
+    return {
+        "plan": plan,
         "daily_limit": limit,
         "usage_today": used,
         "usage_remaining": max(0, limit - used),
@@ -124,7 +226,7 @@ async def chat(
     payload: ChatRequest,
     user: UserResponse = Depends(get_current_user),
 ):
-    remaining, limit = _reserve_chat_request(user.id)
+    remaining, limit, plan = _reserve_chat_request(user.id)
     if client is None:
         raise HTTPException(status_code=503, detail="AI service is not configured on the server.")
 
@@ -151,6 +253,7 @@ async def chat(
             reply=reply,
             usage_remaining=remaining,
             daily_limit=limit,
+            plan=plan,
         )
     except HTTPException:
         raise
