@@ -103,3 +103,54 @@ def test_profile_requires_token(monkeypatch, tmp_path):
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
     with TestClient(main.app) as client:
         assert client.get("/v1/auth/me").status_code == 401
+
+
+def test_conversation_sync_is_private_to_account(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    with TestClient(main.app) as client:
+        first = client.post(
+            "/v1/auth/register",
+            json={"email": "first@example.com", "password": "long-secure-password"},
+        ).json()["access_token"]
+        second = client.post(
+            "/v1/auth/register",
+            json={"email": "second@example.com", "password": "long-secure-password"},
+        ).json()["access_token"]
+        first_headers = {"Authorization": f"Bearer {first}"}
+        second_headers = {"Authorization": f"Bearer {second}"}
+        payload = {
+            "title": "My first chat",
+            "updated_at": 1735000000000,
+            "messages": [{"role": "user", "content": "Hello from my account"}],
+        }
+        saved = client.put(
+            "/v1/conversations/chat-123",
+            json=payload,
+            headers=first_headers,
+        )
+        assert saved.status_code == 200
+        listed = client.get("/v1/conversations", headers=first_headers)
+        assert listed.json()["conversations"][0]["id"] == "chat-123"
+        hidden = client.get(
+            "/v1/conversations/chat-123",
+            headers=second_headers,
+        )
+        assert hidden.status_code == 404
+        forbidden_update = client.put(
+            "/v1/conversations/chat-123",
+            json=payload,
+            headers=second_headers,
+        )
+        assert forbidden_update.status_code == 404
+        assert client.delete(
+            "/v1/conversations/chat-123",
+            headers=first_headers,
+        ).status_code == 200
+
+
+def test_conversation_sync_requires_authentication(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    with TestClient(main.app) as client:
+        assert client.get("/v1/conversations").status_code == 401
