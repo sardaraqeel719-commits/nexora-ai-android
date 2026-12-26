@@ -151,8 +151,8 @@ async def health():
 @app.get("/v1/plans")
 async def plans():
     return {
-        "currency": "USD",
         "payment_enabled": False,
+        "purchase_provider": "google_play",
         "plans": [
             {"id": key, "name": value["name"], "daily_chat_limit": _plan_limit(key)}
             for key, value in PLAN_CATALOG.items()
