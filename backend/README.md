@@ -1,28 +1,47 @@
 # NEXORA AI Backend
 
-FastAPI gateway that keeps the OpenAI API key on the server.
+FastAPI gateway for NEXORA AI. The OpenAI API key stays on the server.
 
-## Run locally
+## Local setup
 
 1. Install Python 3.10 or newer.
-2. From the repository root, run: `pip install -r backend/requirements.txt`
+2. From the repository root, install dependencies:
+   `pip install -r backend/requirements.txt`
 3. Copy `backend/.env.example` to `backend/.env`.
-4. Add your real key to `backend/.env` as `OPENAI_API_KEY=...`.
-5. Start: `uvicorn main:app --app-dir backend --host 0.0.0.0 --port 8000`
+4. Add your API key to `backend/.env` as `OPENAI_API_KEY=...`.
+5. Start the API:
+   `uvicorn main:app --app-dir backend --host 0.0.0.0 --port 8000`
 
-Health check: `GET /health`
+## Endpoints
 
-Chat endpoint: `POST /v1/chat`
+- `GET /health` — basic service health.
+- `POST /v1/chat` — generate an answer using recent conversation context.
 
-Request body: `{"message":"Hello, NEXORA AI"}`
+Example request:
 
-Response body: `{"reply":"Hello! How can I help?"}`
+```json
+{
+  "messages": [
+    {"role": "user", "content": "My favourite colour is blue."},
+    {"role": "assistant", "content": "Thanks for telling me."},
+    {"role": "user", "content": "What is my favourite colour?"}
+  ]
+}
+```
+
+Example response:
+
+```json
+{"reply": "Your favourite colour is blue."}
+```
+
+The API accepts up to 24 recent user/assistant messages per request. This is temporary request context supplied by the app; it is not a saved account history. The Responses API request uses `store=False`.
+
+## Configuration
+
+- `OPENAI_API_KEY`: required server-side secret.
+- `OPENAI_MODEL`: optional model override; defaults to `gpt-6-luna`.
 
 ## Before public launch
 
-- Keep the real `.env` private and never put API keys in the Android app.
-- Add authentication, per-user rate limits, usage limits, and abuse monitoring.
-- Use HTTPS in production and restrict CORS if a web client is added.
-- Configure provider spending limits and monitor usage.
-
-This starter does not yet include user accounts, persistent chat history, or production-grade abuse protection.
+Add authentication, per-user rate limits, usage limits, abuse monitoring, HTTPS, and operational monitoring before exposing the backend publicly. Configure provider spending limits. Never commit a real `.env` file or put provider keys in Flutter/Dart code.
