@@ -1,0 +1,231 @@
+import 'package:flutter/material.dart';
+
+void main() {
+  runApp(const NexoraApp());
+}
+
+class NexoraApp extends StatelessWidget {
+  const NexoraApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'NEXORA AI',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF080F1E),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF6C8CFF),
+          brightness: Brightness.dark,
+          surface: const Color(0xFF101A2D),
+        ),
+        fontFamily: 'Roboto',
+      ),
+      home: const HomeScreen(),
+    );
+  }
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _selectedIndex = 0;
+  final TextEditingController _promptController = TextEditingController();
+
+  @override
+  void dispose() {
+    _promptController.dispose();
+    super.dispose();
+  }
+
+  void _showComingSoon(String feature) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$feature is coming soon.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        title: const Row(
+          children: [
+            Icon(Icons.auto_awesome, color: Color(0xFF91A9FF)),
+            SizedBox(width: 10),
+            Text('NEXORA AI', style: TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+        actions: [
+          IconButton(
+            onPressed: () => _showComingSoon('Profile'),
+            icon: const Icon(Icons.account_circle_outlined),
+            tooltip: 'Profile',
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: IndexedStack(
+          index: _selectedIndex,
+          children: [
+            _buildHome(),
+            _buildSimplePage('Chat', Icons.chat_bubble_outline),
+            _buildSimplePage('Tools', Icons.grid_view_rounded),
+            _buildSimplePage('History', Icons.history),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.chat_outlined), label: 'Chat'),
+          NavigationDestination(icon: Icon(Icons.widgets_outlined), label: 'Tools'),
+          NavigationDestination(icon: Icon(Icons.history), label: 'History'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHome() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      children: [
+        const SizedBox(height: 12),
+        const Text(
+          'Your AI, All in One Place',
+          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Intelligence Without Limits.',
+          style: TextStyle(color: Colors.blue.shade100, fontSize: 15),
+        ),
+        const SizedBox(height: 24),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: const LinearGradient(
+              colors: [Color(0xFF263D78), Color(0xFF17294D)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.auto_awesome, size: 30),
+              const SizedBox(height: 12),
+              const Text(
+                'How can I help you today?',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _promptController,
+                minLines: 1,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  hintText: 'Ask anything...',
+                  filled: true,
+                  fillColor: const Color(0xFF0D1830),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                  suffixIcon: IconButton(
+                    onPressed: () => _showComingSoon('AI Chat'),
+                    icon: const Icon(Icons.send_rounded),
+                    tooltip: 'Send message',
+                  ),
+                ),
+                onSubmitted: (_) => _showComingSoon('AI Chat'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 26),
+        const Text(
+          'Explore Features',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 14),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.35,
+          children: [
+            _featureCard('Image Studio', Icons.image_outlined),
+            _featureCard('PDF Assistant', Icons.picture_as_pdf_outlined),
+            _featureCard('Translation', Icons.translate_rounded),
+            _featureCard('Writing', Icons.edit_note_rounded),
+            _featureCard('Study Help', Icons.school_outlined),
+            _featureCard('Web Research', Icons.travel_explore_rounded),
+          ],
+        ),
+        const SizedBox(height: 20),
+        OutlinedButton.icon(
+          onPressed: () => _showComingSoon('Voice Assistant'),
+          icon: const Icon(Icons.mic_none_rounded),
+          label: const Text('Talk to NEXORA'),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _featureCard(String title, IconData icon) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => _showComingSoon(title),
+      child: Ink(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF111D32),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Icon(icon, color: const Color(0xFF9CB0FF), size: 25),
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSimplePage(String title, IconData icon) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 52, color: const Color(0xFF9CB0FF)),
+          const SizedBox(height: 14),
+          Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          const Text('This section is under development.'),
+        ],
+      ),
+    );
+  }
+}
