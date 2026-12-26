@@ -250,9 +250,9 @@ async def chat(
     payload: ChatRequest,
     user: UserResponse = Depends(get_current_user),
 ):
-    remaining, limit, plan = _reserve_chat_request(user.id)
     if client is None or not MODEL:
         raise HTTPException(status_code=503, detail="AI service is not configured on the server.")
+    remaining, limit, plan = _reserve_chat_request(user.id)
 
     conversation = [
         {"role": turn.role, "content": turn.content.strip()}
