@@ -131,6 +131,27 @@ def _reserve_chat_request(user_id: int) -> tuple[int, int, str]:
     return limit - used, limit, plan
 
 
+def _release_chat_request(user_id: int, usage_date: str) -> None:
+    """Refund a reserved daily message when the AI provider fails."""
+    with _connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            """
+            UPDATE chat_usage
+            SET request_count = CASE
+                WHEN request_count > 0 THEN request_count - 1
+                ELSE 0
+            END
+            WHERE user_id = ? AND usage_date = ?
+            """,
+            (user_id, usage_date),
+        )
+        connection.execute(
+            "DELETE FROM chat_usage WHERE user_id = ? AND usage_date = ? AND request_count <= 0",
+            (user_id, usage_date),
+        )
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
@@ -253,6 +274,7 @@ async def chat(
     if client is None or not MODEL:
         raise HTTPException(status_code=503, detail="AI service is not configured on the server.")
     remaining, limit, plan = _reserve_chat_request(user.id)
+    usage_date = datetime.now(timezone.utc).date().isoformat()
 
     conversation = [
         {"role": turn.role, "content": turn.content.strip()}
@@ -272,6 +294,7 @@ async def chat(
         )
         reply = response.output_text.strip()
         if not reply:
+            _release_chat_request(user.id, usage_date)
             raise HTTPException(status_code=502, detail="The AI returned an empty reply.")
         return ChatResponse(
             reply=reply,
@@ -282,4 +305,5 @@ async def chat(
     except HTTPException:
         raise
     except Exception:
+        _release_chat_request(user.id, usage_date)
         raise HTTPException(status_code=502, detail="The AI service could not complete this request.")
