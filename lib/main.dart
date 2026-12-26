@@ -87,7 +87,6 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onSignOut});
 
   final VoidCallback onSignOut;
-  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
