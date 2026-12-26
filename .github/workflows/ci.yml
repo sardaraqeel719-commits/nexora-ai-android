@@ -65,6 +65,15 @@ jobs:
         run: flutter test
       - name: Build Android debug app bundle
         run: flutter build appbundle --debug
+      - name: Build Android debug APK
+        run: flutter build apk --debug
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexora-ai-debug-apk-${{ github.sha }}
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload Android debug app bundle
         uses: actions/upload-artifact@v4
         with:
