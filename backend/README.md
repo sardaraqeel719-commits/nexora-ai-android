@@ -91,3 +91,14 @@ Action tokens are stored as SHA-256 hashes, expire after 30 minutes, and are sin
 - Chat responses include `usage_remaining` and `daily_limit`; limit exhaustion returns HTTP 429.
 
 This is a basic request-count quota, not a billing meter or token-cost budget. Add IP/account rate limiting, abuse detection, provider spend caps, and operational monitoring before public launch. Requests are counted when accepted by the quota gate, including requests that later fail at the provider.
+
+
+## Plans, subscriptions, and usage
+
+- `GET /v1/plans` returns Free, Premium, and Pro plan limits and `payment_enabled: false`.
+- `GET /v1/subscription` returns the signed-in account's active plan, expiry, daily allowance, and current usage.
+- `GET /v1/usage` includes the active plan and remaining daily requests.
+- Configure limits with `FREE_DAILY_CHAT_LIMIT` (50), `PREMIUM_DAILY_CHAT_LIMIT` (500), and `PRO_DAILY_CHAT_LIMIT` (2000).
+- `POST /v1/admin/subscriptions` grants a time-limited Premium or Pro entitlement using the server-only `X-Admin-Key` secret.
+
+**Payments are not enabled.** The admin grant endpoint is for internal testing only. It does not charge customers or verify payment receipts. Before accepting money, integrate a payment provider, verify signed webhooks, and implement renewals, cancellations, refunds, and reconciliation. Never put the admin key in the Android app.
