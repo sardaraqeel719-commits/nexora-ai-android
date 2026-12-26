@@ -368,3 +368,6 @@ def test_chat_requires_explicit_model_configuration(monkeypatch, tmp_path):
         )
     assert response.status_code == 503
     assert response.json()["detail"] == "AI service is not configured on the server."
+    usage = client.get("/v1/usage", headers=headers)
+    assert usage.status_code == 200
+    assert usage.json()["usage_today"] == 0
