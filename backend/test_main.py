@@ -249,6 +249,36 @@ def test_login_rate_limit_blocks_repeated_attempts(monkeypatch, tmp_path):
         assert int(limited.headers["Retry-After"]) > 0
 
 
+
+def test_auth_rate_limit_removes_expired_ip_counters(monkeypatch, tmp_path):
+    import auth
+    from datetime import datetime, timedelta, timezone
+
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    stale_key = "stale-counter"
+    stale_time = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+    with auth._connect() as connection:
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS auth_rate_limits ("
+            "action_key TEXT PRIMARY KEY, window_started_at TEXT NOT NULL, "
+            "request_count INTEGER NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO auth_rate_limits VALUES (?, ?, ?)",
+            (stale_key, stale_time, 7),
+        )
+
+    request = SimpleNamespace(client=SimpleNamespace(host="192.0.2.10"))
+    auth._enforce_rate_limit("login", request, 10, 900)
+
+    with auth._connect() as connection:
+        assert connection.execute(
+            "SELECT 1 FROM auth_rate_limits WHERE action_key = ?",
+            (stale_key,),
+        ).fetchone() is None
+
+
+
 def test_forgot_password_does_not_reveal_unknown_email(monkeypatch, tmp_path):
     monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
