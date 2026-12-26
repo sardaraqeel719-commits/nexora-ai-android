@@ -4,9 +4,29 @@
 
 NEXORA AI is an Android-first, Flutter-based all-in-one AI assistant.
 
-## Project status
+## Current project status
 
-This repository currently contains the initial Flutter starter application and project documentation. The current interface is a prototype. AI chat, voice, image generation, document processing, web search, accounts, synchronization, payments, and other advanced capabilities are not yet connected.
+The repository contains a Flutter starter UI, a chat screen/client, and an initial FastAPI backend gateway. The chat client can call the backend when `API_BASE_URL` is configured. A working AI response still requires a deployed/running backend and a valid server-side OpenAI API key.
+
+The project is not yet production-ready. User accounts, persistent conversation history, voice, image generation, document processing, web search, subscriptions, authentication, rate limiting, and production monitoring remain future work.
+
+## Run the Flutter app
+
+1. Install Flutter.
+2. Run `flutter pub get`.
+3. Configure the backend URL at build time, for example:
+   `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000`
+4. For a physical Android phone, use the backend computer's reachable LAN address during local development. For production, use an HTTPS API URL.
+
+## Run the backend
+
+See [backend/README.md](backend/README.md). The backend reads `OPENAI_API_KEY` from a server-side environment file and calls the OpenAI Responses API. Never place this key in Flutter/Dart code or commit a real `.env` file.
+
+## Technology
+
+- Flutter / Dart
+- FastAPI / Python
+- OpenAI Responses API
 
 ## Planned roadmap
 
@@ -23,23 +43,6 @@ This repository currently contains the initial Flutter starter application and p
 - User-controlled personalization and memory
 - Secure accounts and optional premium plans
 
-## Technology
+## Security before public launch
 
-- Flutter
-- Dart
-- Material 3
-
-## Getting started
-
-1. Install the Flutter SDK.
-2. Clone this repository.
-3. Run `flutter pub get`.
-4. Run `flutter run` on an Android device or emulator.
-
-## Security
-
-Do not put private API keys, service credentials, or secrets in the Android application. Future AI services must be accessed through a secure backend.
-
-## License
-
-License to be decided.
+Add authentication, per-user rate limits, usage limits, abuse monitoring, HTTPS, and operational monitoring before exposing the backend publicly. Configure provider spending limits and monitor usage.
