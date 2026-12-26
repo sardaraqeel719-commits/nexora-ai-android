@@ -8,7 +8,7 @@ NEXORA AI is an Android-first, Flutter-based all-in-one AI assistant.
 
 The repository contains a Flutter starter UI, a chat screen/client, and an initial FastAPI backend gateway. The chat client can call the backend when `API_BASE_URL` is configured. A working AI response still requires a deployed/running backend and a valid server-side OpenAI API key.
 
-The project is not yet production-ready. The app now includes initial email/password registration and sign-in screens, a profile/sign-out screen, secure device token storage, and a backend JWT account API. Conversation history is still stored locally on the device and is not yet synced to accounts. Email verification, password reset, voice, image generation, document processing, web search, subscriptions, rate limiting, and production monitoring remain future work.
+The project is not yet production-ready. The app includes email/password registration and sign-in, email verification, password recovery, secure device token storage, account-scoped conversation sync, authenticated AI chat, per-account daily quotas, and a Plans & Usage dashboard. Free, Premium, and Pro entitlements exist on the backend, but paid purchases are not enabled. See `backend/BILLING_SETUP.md` for the Google Play Billing implementation plan and current release blockers.
 
 ## Run the Flutter app
 
@@ -45,8 +45,9 @@ The mobile account screens use the same `API_BASE_URL` build-time setting as cha
 - Reminders and personal productivity tools
 - Audio transcription and summarization
 - User-controlled personalization and memory
-- Secure accounts and optional premium plans
+- Secure accounts, usage quotas, and subscription plans
+- Google Play subscription purchases (integration pending)
 
 ## Security before public launch
 
-Add authentication, per-user rate limits, usage limits, abuse monitoring, HTTPS, and operational monitoring before exposing the backend publicly. Configure provider spending limits and monitor usage.
+Configure HTTPS, persistent backups, provider spending limits, account/IP rate limits, abuse monitoring, and operational monitoring before exposing the backend publicly. Configure provider spending limits and monitor usage.
