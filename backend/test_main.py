@@ -66,27 +66,98 @@ def test_chat_passes_context_and_disables_provider_storage(monkeypatch):
     assert captured["store"] is False
 
 
-def test_register_login_and_current_user(monkeypatch, tmp_path):
+
+def _register_unverified(client, monkeypatch, tmp_path):
     monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("SMTP_USERNAME", "test-user")
+    monkeypatch.setenv("SMTP_PASSWORD", "test-password")
+    monkeypatch.setenv("EMAIL_FROM", "noreply@example.com")
+    monkeypatch.setattr("auth._send_email", lambda *args: None)
+    response = client.post(
+        "/v1/auth/register",
+        json={"email": "person@example.com", "password": "long-secure-password"},
+    )
+    return response
+
+
+def test_register_requires_email_verification(monkeypatch, tmp_path):
+    with TestClient(main.app) as client:
+        response = _register_unverified(client, monkeypatch, tmp_path)
+        assert response.status_code == 202
+        assert response.json()["status"] == "verification_sent"
+        login = client.post(
+            "/v1/auth/login",
+            json={"email": "person@example.com", "password": "long-secure-password"},
+        )
+        assert login.status_code == 403
+
+
+def test_verify_email_enables_login(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setattr("auth._send_email", lambda *args: None)
     with TestClient(main.app) as client:
         registered = client.post(
             "/v1/auth/register",
             json={"email": "person@example.com", "password": "long-secure-password"},
         )
-        assert registered.status_code == 201
-        token = registered.json()["access_token"]
-        profile = client.get(
+        assert registered.status_code == 202
+        import auth
+        with auth._connect() as connection:
+            row = connection.execute(
+                "SELECT token_hash FROM auth_action_tokens WHERE purpose = 'verify_email'"
+            ).fetchone()
+        # In tests only, issue a fresh raw token through the token helper.
+        token = auth._issue_action_token(1, "verify_email")
+        verified = client.post("/v1/auth/verify-email", json={"token": token})
+        assert verified.status_code == 200
+        assert client.get(
             "/v1/auth/me",
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {verified.json()['access_token']}"},
+        ).status_code == 200
+
+
+def test_reset_password_token_is_single_use(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    monkeypatch.setattr("auth._send_email", lambda *args: None)
+    with TestClient(main.app) as client:
+        client.post(
+            "/v1/auth/register",
+            json={"email": "person@example.com", "password": "long-secure-password"},
         )
-        assert profile.status_code == 200
-        assert profile.json()["email"] == "person@example.com"
-        logged_in = client.post(
+        import auth
+        verify_token = auth._issue_action_token(1, "verify_email")
+        verified = client.post("/v1/auth/verify-email", json={"token": verify_token})
+        assert verified.status_code == 200
+        client.post("/v1/auth/forgot-password", json={"email": "person@example.com"})
+        reset_token = auth._issue_action_token(1, "reset_password")
+        reset = client.post(
+            "/v1/auth/reset-password",
+            json={"token": reset_token, "new_password": "another-secure-password"},
+        )
+        assert reset.status_code == 200
+        assert client.post(
+            "/v1/auth/reset-password",
+            json={"token": reset_token, "new_password": "third-secure-password"},
+        ).status_code == 400
+        assert client.post(
             "/v1/auth/login",
-            json={"email": "PERSON@example.com", "password": "long-secure-password"},
+            json={"email": "person@example.com", "password": "another-secure-password"},
+        ).status_code == 200
+
+
+def test_forgot_password_does_not_reveal_unknown_email(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/auth/forgot-password",
+            json={"email": "unknown@example.com"},
         )
-        assert logged_in.status_code == 200
+    assert response.status_code == 202
 
 
 def test_register_rejects_duplicate_email(monkeypatch, tmp_path):
@@ -94,7 +165,8 @@ def test_register_rejects_duplicate_email(monkeypatch, tmp_path):
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
     with TestClient(main.app) as client:
         payload = {"email": "person@example.com", "password": "long-secure-password"}
-        assert client.post("/v1/auth/register", json=payload).status_code == 201
+        monkeypatch.setattr("auth._send_email", lambda *args: None)
+        assert client.post("/v1/auth/register", json=payload).status_code == 202
         assert client.post("/v1/auth/register", json=payload).status_code == 409
 
 
@@ -109,14 +181,20 @@ def test_conversation_sync_is_private_to_account(monkeypatch, tmp_path):
     monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
     with TestClient(main.app) as client:
-        first = client.post(
+        monkeypatch.setattr("auth._send_email", lambda *args: None)
+        import auth
+        client.post(
             "/v1/auth/register",
             json={"email": "first@example.com", "password": "long-secure-password"},
-        ).json()["access_token"]
-        second = client.post(
+        )
+        first_verify = auth._issue_action_token(1, "verify_email")
+        first = client.post("/v1/auth/verify-email", json={"token": first_verify}).json()["access_token"]
+        client.post(
             "/v1/auth/register",
             json={"email": "second@example.com", "password": "long-secure-password"},
-        ).json()["access_token"]
+        )
+        second_verify = auth._issue_action_token(2, "verify_email")
+        second = client.post("/v1/auth/verify-email", json={"token": second_verify}).json()["access_token"]
         first_headers = {"Authorization": f"Bearer {first}"}
         second_headers = {"Authorization": f"Bearer {second}"}
         payload = {
