@@ -4,9 +4,10 @@ import '../services/auth_service.dart';
 import 'password_recovery_screen.dart';
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, required this.onAuthenticated});
+  const AuthScreen({super.key, required this.onAuthenticated, this.onPreview});
 
   final VoidCallback onAuthenticated;
+  final VoidCallback? onPreview;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -209,6 +210,14 @@ class _AuthScreenState extends State<AuthScreen> {
                                 _error = null;
                               }),
                       child: Text(_isLogin ? "Don't have an account? Sign up" : 'Already have an account? Sign in'),
+                    ),
+                  ],
+                  if (widget.onPreview != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _isBusy ? null : widget.onPreview,
+                      icon: const Icon(Icons.visibility_outlined),
+                      label: const Text('Explore app preview'),
                     ),
                   ],
                   const SizedBox(height: 22),
