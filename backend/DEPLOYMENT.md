@@ -13,7 +13,7 @@ docker run --rm -p 8000:8000 \
   -e OPENAI_API_KEY='YOUR_SERVER_SIDE_KEY' \
   -e AUTH_SECRET_KEY='GENERATE_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS' \
   -e AUTH_DATABASE_PATH=/data/nexora.db \
-  -e OPENAI_MODEL=gpt-6-luna \
+  -e OPENAI_MODEL='YOUR_ENABLED_MODEL_ID' \
   nexora-ai-api
 ```
 
@@ -24,7 +24,7 @@ Use a persistent volume mounted at `/data`. Without persistent storage, SQLite a
 - `OPENAI_API_KEY`: secret OpenAI API key. Keep it only in the hosting provider's secret manager.
 - `AUTH_SECRET_KEY`: unique random secret of at least 32 characters.
 - `AUTH_DATABASE_PATH`: `/data/nexora.db` on persistent storage.
-- `OPENAI_MODEL`: defaults to `gpt-6-luna`; choose a model enabled for the API project.
+- `OPENAI_MODEL`: required exact model ID enabled for your API project; the backend intentionally has no guessed default.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM`: required for production email verification and password recovery.
 - `PREMIUM_ADMIN_KEY`: optional server-only administrative secret; never put it in the Android app.
 
