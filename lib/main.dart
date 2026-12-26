@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import 'screens/chat_screen.dart';
+import 'screens/history_screen.dart';
 
 void main() {
   runApp(const NexoraApp());
@@ -38,6 +40,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  String? _activeConversationId;
   final TextEditingController _promptController = TextEditingController();
 
   @override
@@ -50,6 +53,20 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$feature is coming soon.')),
     );
+  }
+
+  void _openConversation(String id) {
+    setState(() {
+      _activeConversationId = id;
+      _selectedIndex = 1;
+    });
+  }
+
+  void _startNewChat() {
+    setState(() {
+      _activeConversationId = null;
+      _selectedIndex = 1;
+    });
   }
 
   @override
@@ -66,6 +83,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(
+            onPressed: _startNewChat,
+            icon: const Icon(Icons.add_comment_outlined),
+            tooltip: 'New chat',
+          ),
+          IconButton(
             onPressed: () => _showComingSoon('Profile'),
             icon: const Icon(Icons.account_circle_outlined),
             tooltip: 'Profile',
@@ -77,19 +99,29 @@ class _HomeScreenState extends State<HomeScreen> {
           index: _selectedIndex,
           children: [
             _buildHome(),
-            const ChatScreen(),
+            ChatScreen(
+              key: ValueKey(_activeConversationId ?? 'new-chat'),
+              conversationId: _activeConversationId,
+              onConversationChanged: (id) {
+                if (id == null && _activeConversationId != null) {
+                  _startNewChat();
+                }
+              },
+            ),
             _buildSimplePage('Tools', Icons.grid_view_rounded),
-            _buildSimplePage('History', Icons.history),
+            HistoryScreen(onOpenConversation: _openConversation),
           ],
         ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+        onDestinationSelected: (index) =>
+            setState(() => _selectedIndex = index),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.chat_outlined), label: 'Chat'),
-          NavigationDestination(icon: Icon(Icons.widgets_outlined), label: 'Tools'),
+          NavigationDestination(
+              icon: Icon(Icons.widgets_outlined), label: 'Tools'),
           NavigationDestination(icon: Icon(Icons.history), label: 'History'),
         ],
       ),
@@ -144,12 +176,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     borderSide: BorderSide.none,
                   ),
                   suffixIcon: IconButton(
-                    onPressed: () => _showComingSoon('AI Chat'),
+                    onPressed: _startNewChat,
                     icon: const Icon(Icons.send_rounded),
-                    tooltip: 'Send message',
+                    tooltip: 'Start AI Chat',
                   ),
                 ),
-                onSubmitted: (_) => _showComingSoon('AI Chat'),
+                onSubmitted: (_) => _startNewChat(),
               ),
             ],
           ),
@@ -178,7 +210,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 20),
         OutlinedButton.icon(
-          onPressed: () => _showComingSoon('Voice Assistant'),
+          onPressed: _startNewChat,
           icon: const Icon(Icons.mic_none_rounded),
           label: const Text('Talk to NEXORA'),
           style: OutlinedButton.styleFrom(
@@ -222,7 +254,9 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Icon(icon, size: 52, color: const Color(0xFF9CB0FF)),
           const SizedBox(height: 14),
-          Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+          Text(title,
+              style:
+                  const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           const Text('This section is under development.'),
         ],
