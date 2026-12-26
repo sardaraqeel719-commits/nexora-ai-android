@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+
+import '../services/auth_service.dart';
+
+class AuthScreen extends StatefulWidget {
+  const AuthScreen({super.key, required this.onAuthenticated});
+
+  final VoidCallback onAuthenticated;
+
+  @override
+  State<AuthScreen> createState() => _AuthScreenState();
+}
+
+class _AuthScreenState extends State<AuthScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _auth = AuthService();
+  bool _isLogin = true;
+  bool _isBusy = false;
+  bool _hidePassword = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    _auth.close();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate() || _isBusy) return;
+    setState(() {
+      _isBusy = true;
+      _error = null;
+    });
+    try {
+      if (_isLogin) {
+        await _auth.login(_email.text, _password.text);
+      } else {
+        await _auth.register(_email.text, _password.text);
+      }
+      if (mounted) widget.onAuthenticated();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 28),
+                  Container(
+                    width: 76,
+                    height: 76,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF718EFF), Color(0xFF8D65E8)],
+                      ),
+                    ),
+                    child: const Icon(Icons.auto_awesome, size: 38, color: Colors.white),
+                  ),
+                  const SizedBox(height: 24),
+                  const Text(
+                    'NEXORA AI',
+                    style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 1.2),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Intelligence Without Limits.',
+                    style: TextStyle(color: Color(0xFF9CB0FF), fontSize: 15),
+                  ),
+                  const SizedBox(height: 34),
+                  Text(
+                    _isLogin ? 'Welcome back' : 'Create your account',
+                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _isLogin ? 'Sign in to continue to your AI workspace.' : 'Join NEXORA AI and keep your workspace close.',
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 24),
+                  Form(
+                    key: _formKey,
+                    child: Column(
+                      children: [
+                        TextFormField(
+                          controller: _email,
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.email],
+                          decoration: _decoration('Email address', Icons.mail_outline),
+                          validator: (value) {
+                            final email = value?.trim() ?? '';
+                            if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+                              return 'Enter a valid email address.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _password,
+                          obscureText: _hidePassword,
+                          autofillHints: _isLogin ? const [AutofillHints.password] : const [AutofillHints.newPassword],
+                          decoration: _decoration('Password', Icons.lock_outline).copyWith(
+                            suffixIcon: IconButton(
+                              onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                              icon: Icon(_hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                            ),
+                          ),
+                          validator: (value) {
+                            final password = value ?? '';
+                            if (_isLogin && password.isEmpty) return 'Enter your password.';
+                            if (!_isLogin && password.length < 10) return 'Use at least 10 characters.';
+                            if (password.length > 128) return 'Password is too long.';
+                            return null;
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 14),
+                    Text(_error!, style: const TextStyle(color: Colors.orangeAccent)),
+                  ],
+                  const SizedBox(height: 22),
+                  SizedBox(
+                    height: 54,
+                    child: FilledButton(
+                      onPressed: _isBusy ? null : _submit,
+                      child: _isBusy
+                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Text(_isLogin ? 'Sign In' : 'Create Account'),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  TextButton(
+                    onPressed: _isBusy
+                        ? null
+                        : () => setState(() {
+                              _isLogin = !_isLogin;
+                              _error = null;
+                            }),
+                    child: Text(_isLogin ? "Don't have an account? Sign up" : 'Already have an account? Sign in'),
+                  ),
+                  const SizedBox(height: 22),
+                  const Text(
+                    'Your password is protected and never stored in plain text.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _decoration(String label, IconData icon) => InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon),
+        filled: true,
+        fillColor: const Color(0xFF111D32),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
+      );
+}
