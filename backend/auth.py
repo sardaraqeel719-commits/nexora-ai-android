@@ -8,7 +8,7 @@ from email.message import EmailMessage
 from pathlib import Path
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from pwdlib import PasswordHash
@@ -130,6 +130,60 @@ def _create_token(user_id: int) -> TokenResponse:
     )
 
 
+def _enforce_rate_limit(
+    action: str,
+    request: Request,
+    max_attempts: int,
+    window_seconds: int,
+) -> None:
+    """Apply a persistent per-client-IP limit to sensitive authentication actions."""
+    client_ip = request.client.host if request.client else "unknown"
+    action_key = hashlib.sha256(
+        f"{action}:{client_ip}".encode("utf-8")
+    ).hexdigest()
+    now = datetime.now(timezone.utc)
+    with _connect() as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS auth_rate_limits (
+                action_key TEXT PRIMARY KEY,
+                window_started_at TEXT NOT NULL,
+                request_count INTEGER NOT NULL
+            )
+            """
+        )
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT window_started_at, request_count FROM auth_rate_limits WHERE action_key = ?",
+            (action_key,),
+        ).fetchone()
+        if row is None:
+            connection.execute(
+                "INSERT INTO auth_rate_limits (action_key, window_started_at, request_count) VALUES (?, ?, 1)",
+                (action_key, now.isoformat()),
+            )
+            return
+        started = datetime.fromisoformat(row["window_started_at"])
+        elapsed = (now - started).total_seconds()
+        if elapsed >= window_seconds:
+            connection.execute(
+                "UPDATE auth_rate_limits SET window_started_at = ?, request_count = 1 WHERE action_key = ?",
+                (now.isoformat(), action_key),
+            )
+            return
+        if row["request_count"] >= max_attempts:
+            retry_after = max(1, int(window_seconds - elapsed))
+            raise HTTPException(
+                status_code=429,
+                detail="Too many authentication attempts. Please try again later.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        connection.execute(
+            "UPDATE auth_rate_limits SET request_count = request_count + 1 WHERE action_key = ?",
+            (action_key,),
+        )
+
+
 def _hash_action_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -246,7 +300,8 @@ def get_current_user(
 
 
 @router.post("/register", status_code=202)
-def register(payload: RegisterRequest):
+def register(payload: RegisterRequest, request: Request):
+    _enforce_rate_limit("register", request, 5, 3600)
     _secret()
     email = str(payload.email).lower()
     hashed = password_hash.hash(payload.password)
@@ -273,7 +328,8 @@ def register(payload: RegisterRequest):
 
 
 @router.post("/verify-email", response_model=TokenResponse)
-def verify_email(payload: TokenActionRequest):
+def verify_email(payload: TokenActionRequest, request: Request):
+    _enforce_rate_limit("verify_email", request, 10, 900)
     user_id = _consume_action_token(payload.token, "verify_email")
     if user_id is None:
         raise HTTPException(status_code=400, detail="The verification token is invalid or expired.")
@@ -286,7 +342,8 @@ def verify_email(payload: TokenActionRequest):
 
 
 @router.post("/resend-verification", status_code=202)
-def resend_verification(payload: EmailActionRequest):
+def resend_verification(payload: EmailActionRequest, request: Request):
+    _enforce_rate_limit("resend_verification", request, 3, 3600)
     email = str(payload.email).lower()
     with _connect() as connection:
         row = connection.execute(
@@ -305,7 +362,8 @@ def resend_verification(payload: EmailActionRequest):
 
 
 @router.post("/forgot-password", status_code=202)
-def forgot_password(payload: EmailActionRequest):
+def forgot_password(payload: EmailActionRequest, request: Request):
+    _enforce_rate_limit("forgot_password", request, 3, 3600)
     email = str(payload.email).lower()
     with _connect() as connection:
         row = connection.execute(
@@ -324,7 +382,8 @@ def forgot_password(payload: EmailActionRequest):
 
 
 @router.post("/reset-password")
-def reset_password(payload: ResetPasswordRequest):
+def reset_password(payload: ResetPasswordRequest, request: Request):
+    _enforce_rate_limit("reset_password", request, 10, 900)
     user_id = _consume_action_token(payload.token, "reset_password")
     if user_id is None:
         raise HTTPException(status_code=400, detail="The reset token is invalid or expired.")
@@ -341,7 +400,8 @@ def reset_password(payload: ResetPasswordRequest):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest):
+def login(payload: LoginRequest, request: Request):
+    _enforce_rate_limit("login", request, 10, 900)
     _secret()
     with _connect() as connection:
         row = connection.execute(
