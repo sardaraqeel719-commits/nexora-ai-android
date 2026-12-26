@@ -274,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
         OutlinedButton.icon(
           onPressed: _startNewChat,
           icon: const Icon(Icons.mic_none_rounded),
-          label: const Text('Talk to NEXORA'),
+          label: const Text('Start a chat'),
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 16),
             shape: RoundedRectangleBorder(
