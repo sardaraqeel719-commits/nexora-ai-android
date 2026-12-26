@@ -189,6 +189,7 @@ def test_reset_password_token_is_single_use(monkeypatch, tmp_path):
         verify_token = auth._issue_action_token(1, "verify_email")
         verified = client.post("/v1/auth/verify-email", json={"token": verify_token})
         assert verified.status_code == 200
+        old_access_token = verified.json()["access_token"]
         client.post("/v1/auth/forgot-password", json={"email": "person@example.com"})
         reset_token = auth._issue_action_token(1, "reset_password")
         reset = client.post(
@@ -204,6 +205,10 @@ def test_reset_password_token_is_single_use(monkeypatch, tmp_path):
             "/v1/auth/login",
             json={"email": "person@example.com", "password": "another-secure-password"},
         ).status_code == 200
+        assert client.get(
+            "/v1/auth/me",
+            headers={"Authorization": f"Bearer {old_access_token}"},
+        ).status_code == 401
 
 
 def test_forgot_password_does_not_reveal_unknown_email(monkeypatch, tmp_path):
