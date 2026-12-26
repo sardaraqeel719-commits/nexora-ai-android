@@ -40,7 +40,7 @@ The API accepts up to 24 recent user/assistant messages per request. This is tem
 ## Configuration
 
 - `OPENAI_API_KEY`: required server-side secret.
-- `OPENAI_MODEL`: optional model override; set this to a model available to your OpenAI project.
+- `OPENAI_MODEL`: required model ID enabled for your OpenAI API project. There is no assumed default; copy the exact model ID shown as available to your project.
 
 ## Before public launch
 
