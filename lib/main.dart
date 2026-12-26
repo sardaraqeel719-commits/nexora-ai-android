@@ -41,6 +41,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
   String? _activeConversationId;
+  int _chatInstance = 0;
   final TextEditingController _promptController = TextEditingController();
 
   @override
@@ -65,6 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _startNewChat() {
     setState(() {
       _activeConversationId = null;
+      _chatInstance++;
       _selectedIndex = 1;
     });
   }
@@ -100,16 +102,19 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             _buildHome(),
             ChatScreen(
-              key: ValueKey(_activeConversationId ?? 'new-chat'),
+              key: ValueKey(_activeConversationId ?? 'new-chat-$_chatInstance'),
               conversationId: _activeConversationId,
               onConversationChanged: (id) {
-                if (id == null && _activeConversationId != null) {
+                if (id == null) {
                   _startNewChat();
                 }
               },
             ),
             _buildSimplePage('Tools', Icons.grid_view_rounded),
-            HistoryScreen(onOpenConversation: _openConversation),
+            HistoryScreen(
+              isActive: _selectedIndex == 3,
+              onOpenConversation: _openConversation,
+            ),
           ],
         ),
       ),
