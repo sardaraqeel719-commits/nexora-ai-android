@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import 'password_recovery_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.onAuthenticated});
@@ -19,12 +20,15 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isLogin = true;
   bool _isBusy = false;
   bool _hidePassword = true;
+  bool _awaitingVerification = false;
+  final _verificationToken = TextEditingController();
   String? _error;
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _verificationToken.dispose();
     _auth.close();
     super.dispose();
   }
@@ -36,12 +40,16 @@ class _AuthScreenState extends State<AuthScreen> {
       _error = null;
     });
     try {
-      if (_isLogin) {
+      if (_awaitingVerification) {
+        await _auth.verifyEmail(_verificationToken.text);
+        if (mounted) widget.onAuthenticated();
+      } else if (_isLogin) {
         await _auth.login(_email.text, _password.text);
+        if (mounted) widget.onAuthenticated();
       } else {
         await _auth.register(_email.text, _password.text);
+        if (mounted) setState(() => _awaitingVerification = true);
       }
-      if (mounted) widget.onAuthenticated();
     } catch (error) {
       if (mounted) {
         setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
@@ -87,12 +95,16 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   const SizedBox(height: 34),
                   Text(
-                    _isLogin ? 'Welcome back' : 'Create your account',
+                    _awaitingVerification
+                        ? 'Verify your email'
+                        : (_isLogin ? 'Welcome back' : 'Create your account'),
                     style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    _isLogin ? 'Sign in to continue to your AI workspace.' : 'Join NEXORA AI and keep your workspace close.',
+                    _awaitingVerification
+                        ? 'We sent a one-time verification token to your email. Enter it below.'
+                        : (_isLogin ? 'Sign in to continue to your AI workspace.' : 'Join NEXORA AI and keep your workspace close.'),
                     style: const TextStyle(color: Colors.white70),
                   ),
                   const SizedBox(height: 24),
@@ -100,6 +112,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     key: _formKey,
                     child: Column(
                       children: [
+                        if (!_awaitingVerification)
                         TextFormField(
                           controller: _email,
                           keyboardType: TextInputType.emailAddress,
@@ -113,6 +126,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             return null;
                           },
                         ),
+                        if (!_awaitingVerification) ...[
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _password,
@@ -132,6 +146,15 @@ class _AuthScreenState extends State<AuthScreen> {
                             return null;
                           },
                         ),
+                        ],
+                        if (_awaitingVerification)
+                          TextFormField(
+                            controller: _verificationToken,
+                            decoration: _decoration('Email verification token', Icons.verified_user_outlined),
+                            validator: (value) => (value?.trim().length ?? 0) < 32
+                                ? 'Enter the token from your email.'
+                                : null,
+                          ),
                       ],
                     ),
                   ),
@@ -146,19 +169,48 @@ class _AuthScreenState extends State<AuthScreen> {
                       onPressed: _isBusy ? null : _submit,
                       child: _isBusy
                           ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                          : Text(_isLogin ? 'Sign In' : 'Create Account'),
+                          : Text(_awaitingVerification
+                              ? 'Verify Email'
+                              : (_isLogin ? 'Sign In' : 'Create Account')),
                     ),
                   ),
                   const SizedBox(height: 18),
-                  TextButton(
-                    onPressed: _isBusy
-                        ? null
-                        : () => setState(() {
-                              _isLogin = !_isLogin;
-                              _error = null;
-                            }),
-                    child: Text(_isLogin ? "Don't have an account? Sign up" : 'Already have an account? Sign in'),
-                  ),
+                  if (_awaitingVerification)
+                    TextButton(
+                      onPressed: _isBusy
+                          ? null
+                          : () async {
+                              try {
+                                await _auth.resendVerification(_email.text);
+                                if (mounted) setState(() => _error = 'If verification is pending, a new email has been sent.');
+                              } catch (error) {
+                                if (mounted) setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+                              }
+                            },
+                      child: const Text('Resend verification email'),
+                    )
+                  else ...[
+                    if (_isLogin)
+                      TextButton(
+                        onPressed: _isBusy
+                            ? null
+                            : () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const PasswordRecoveryScreen(),
+                                  ),
+                                ),
+                        child: const Text('Forgot password?'),
+                      ),
+                    TextButton(
+                      onPressed: _isBusy
+                          ? null
+                          : () => setState(() {
+                                _isLogin = !_isLogin;
+                                _error = null;
+                              }),
+                      child: Text(_isLogin ? "Don't have an account? Sign up" : 'Already have an account? Sign in'),
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   const Text(
                     'Your password is protected and never stored in plain text.',
