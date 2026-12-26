@@ -310,7 +310,22 @@ def test_conversation_sync_rejects_invalid_id(monkeypatch, tmp_path):
     with TestClient(main.app) as client:
         headers = _verified_chat_user(client, monkeypatch, tmp_path)
         response = client.get("/v1/conversations/invalid.id", headers=headers)
+        invalid_update = client.put(
+            "/v1/conversations/invalid.id",
+            json={
+                "title": "Invalid id",
+                "updated_at": 1735000000000,
+                "messages": [{"role": "user", "content": "Hello"}],
+            },
+            headers=headers,
+        )
+        invalid_delete = client.delete(
+            "/v1/conversations/invalid.id",
+            headers=headers,
+        )
     assert response.status_code == 422
+    assert invalid_update.status_code == 422
+    assert invalid_delete.status_code == 422
 
 
 def test_conversation_sync_rejects_oversized_total_content(monkeypatch, tmp_path):
