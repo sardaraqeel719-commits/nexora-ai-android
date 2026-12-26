@@ -81,6 +81,10 @@ def _connect():
         connection.execute(
             "ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 1"
         )
+    if "token_version" not in columns:
+        connection.execute(
+            "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"
+        )
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS auth_action_tokens (
@@ -108,9 +112,15 @@ def _secret() -> str:
 
 
 def _create_token(user_id: int) -> TokenResponse:
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT token_version FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=401, detail="Account not found.")
     expires = datetime.now(timezone.utc) + timedelta(hours=TOKEN_LIFETIME_HOURS)
     token = jwt.encode(
-        {"sub": str(user_id), "exp": expires},
+        {"sub": str(user_id), "ver": row["token_version"], "exp": expires},
         _secret(),
         algorithm=ALGORITHM,
     )
@@ -215,6 +225,7 @@ def get_current_user(
             algorithms=[ALGORITHM],
         )
         user_id = int(payload["sub"])
+        token_version = int(payload.get("ver", 0))
     except HTTPException:
         raise
     except (jwt.PyJWTError, KeyError, TypeError, ValueError):
@@ -222,12 +233,14 @@ def get_current_user(
 
     with _connect() as connection:
         row = connection.execute(
-            "SELECT id, email, is_verified FROM users WHERE id = ?", (user_id,)
+            "SELECT id, email, is_verified, token_version FROM users WHERE id = ?", (user_id,)
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=401, detail="Account not found.")
     if not row["is_verified"]:
         raise HTTPException(status_code=403, detail="Verify your email to use your account.")
+    if token_version != row["token_version"]:
+        raise HTTPException(status_code=401, detail="Your session has expired. Please sign in again.")
     return UserResponse(id=row["id"], email=row["email"])
 
 
@@ -317,7 +330,7 @@ def reset_password(payload: ResetPasswordRequest):
     hashed = password_hash.hash(payload.new_password)
     with _connect() as connection:
         connection.execute(
-            "UPDATE users SET password_hash = ? WHERE id = ?",
+            "UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?",
             (hashed, user_id),
         )
         connection.execute(
