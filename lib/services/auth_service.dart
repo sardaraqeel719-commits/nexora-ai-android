@@ -19,6 +19,50 @@ class AuthService {
   Future<Map<String, dynamic>> login(String email, String password) =>
       _authenticate('/v1/auth/login', email, password);
 
+  Future<void> requestPasswordReset(String email) async {
+    await _postAction('/v1/auth/forgot-password', {'email': email.trim()});
+  }
+
+  Future<void> resetPassword(String token, String newPassword) async {
+    await _postAction('/v1/auth/reset-password', {
+      'token': token.trim(),
+      'new_password': newPassword,
+    });
+  }
+
+  Future<void> resendVerification(String email) async {
+    await _postAction('/v1/auth/resend-verification', {'email': email.trim()});
+  }
+
+  Future<Map<String, dynamic>> verifyEmail(String token) async {
+    final data = await _postAction('/v1/auth/verify-email', {
+      'token': token.trim(),
+    });
+    final accessToken = data['access_token'];
+    if (accessToken is! String || accessToken.isEmpty) {
+      throw Exception('The server returned an invalid session.');
+    }
+    await _storage.write(key: _tokenKey, value: accessToken);
+    return data;
+  }
+
+  Future<Map<String, dynamic>> _postAction(
+    String path,
+    Map<String, String> body,
+  ) async {
+    if (_baseUrl.isEmpty) {
+      throw Exception('Account server is not configured yet.');
+    }
+    final response = await _client
+        .post(
+          Uri.parse('$_baseUrl$path'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 20));
+    return _decode(response);
+  }
+
   Future<Map<String, dynamic>> _authenticate(
     String path,
     String email,
@@ -35,6 +79,7 @@ class AuthService {
         )
         .timeout(const Duration(seconds: 20));
     final data = _decode(response);
+    if (path == '/v1/auth/register') return data;
     final token = data['access_token'];
     if (token is! String || token.isEmpty) {
       throw Exception('The account server returned an invalid session.');
