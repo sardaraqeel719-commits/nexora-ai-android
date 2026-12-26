@@ -305,6 +305,33 @@ def test_conversation_sync_is_private_to_account(monkeypatch, tmp_path):
         ).status_code == 200
 
 
+
+def test_conversation_sync_rejects_invalid_id(monkeypatch, tmp_path):
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.get("/v1/conversations/invalid.id", headers=headers)
+    assert response.status_code == 422
+
+
+def test_conversation_sync_rejects_oversized_total_content(monkeypatch, tmp_path):
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        payload = {
+            "title": "Large conversation",
+            "updated_at": 1735000000000,
+            "messages": [
+                {"role": "user", "content": "x" * 8000}
+                for _ in range(13)
+            ],
+        }
+        response = client.put(
+            "/v1/conversations/large-chat",
+            json=payload,
+            headers=headers,
+        )
+    assert response.status_code == 422
+
+
 def test_conversation_sync_requires_authentication(monkeypatch, tmp_path):
     monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
