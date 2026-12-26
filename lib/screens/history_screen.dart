@@ -3,9 +3,14 @@ import 'package:flutter/material.dart';
 import '../services/chat_history_service.dart';
 
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key, required this.onOpenConversation});
+  const HistoryScreen({
+    super.key,
+    required this.onOpenConversation,
+    this.isActive = false,
+  });
 
   final ValueChanged<String> onOpenConversation;
+  final bool isActive;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -13,6 +18,14 @@ class HistoryScreen extends StatefulWidget {
 
 class _HistoryScreenState extends State<HistoryScreen> {
   late Future<List<Map<String, dynamic>>> _conversations;
+
+  @override
+  void didUpdateWidget(covariant HistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) {
+      setState(_refresh);
+    }
+  }
 
   @override
   void initState() {
