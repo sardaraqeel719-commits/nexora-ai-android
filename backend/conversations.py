@@ -1,0 +1,129 @@
+import json
+import sqlite3
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from auth import UserResponse, _connect, get_current_user
+
+router = APIRouter(prefix="/v1/conversations", tags=["conversations"])
+
+
+class ConversationMessage(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=8000)
+
+
+class ConversationPayload(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    updated_at: int = Field(ge=0)
+    messages: list[ConversationMessage] = Field(min_length=1, max_length=200)
+
+
+def _ensure_table(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS conversations (
+            id TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
+            messages_json TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        """
+    )
+
+
+def _serialize(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "updated_at": row["updated_at"],
+        "messages": json.loads(row["messages_json"]),
+    }
+
+
+@router.get("")
+def list_conversations(user: UserResponse = Depends(get_current_user)):
+    with _connect() as connection:
+        _ensure_table(connection)
+        rows = connection.execute(
+            """
+            SELECT id, title, updated_at, messages_json
+            FROM conversations WHERE user_id = ?
+            ORDER BY updated_at DESC
+            """,
+            (user.id,),
+        ).fetchall()
+    return {"conversations": [_serialize(row) for row in rows]}
+
+
+@router.get("/{conversation_id}")
+def get_conversation(
+    conversation_id: str,
+    user: UserResponse = Depends(get_current_user),
+):
+    with _connect() as connection:
+        _ensure_table(connection)
+        row = connection.execute(
+            """
+            SELECT id, title, updated_at, messages_json
+            FROM conversations WHERE id = ? AND user_id = ?
+            """,
+            (conversation_id, user.id),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return _serialize(row)
+
+
+@router.put("/{conversation_id}")
+def save_conversation(
+    conversation_id: str,
+    payload: ConversationPayload,
+    user: UserResponse = Depends(get_current_user),
+):
+    messages = [message.model_dump() for message in payload.messages]
+    with _connect() as connection:
+        _ensure_table(connection)
+        existing = connection.execute(
+            "SELECT user_id FROM conversations WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+        if existing is not None and existing["user_id"] != user.id:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        connection.execute(
+            """
+            INSERT INTO conversations (id, user_id, title, updated_at, messages_json)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                updated_at = excluded.updated_at,
+                messages_json = excluded.messages_json
+            """,
+            (
+                conversation_id,
+                user.id,
+                payload.title,
+                payload.updated_at,
+                json.dumps(messages, ensure_ascii=False),
+            ),
+        )
+    return {"status": "saved", "id": conversation_id}
+
+
+@router.delete("/{conversation_id}")
+def delete_conversation(
+    conversation_id: str,
+    user: UserResponse = Depends(get_current_user),
+):
+    with _connect() as connection:
+        _ensure_table(connection)
+        cursor = connection.execute(
+            "DELETE FROM conversations WHERE id = ? AND user_id = ?",
+            (conversation_id, user.id),
+        )
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {"status": "deleted"}
