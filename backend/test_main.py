@@ -102,6 +102,28 @@ def test_chat_passes_context_and_disables_provider_storage(monkeypatch, tmp_path
     assert captured["store"] is False
 
 
+
+def test_provider_failure_refunds_daily_chat_usage(monkeypatch, tmp_path):
+    class FailingResponses:
+        async def create(self, **kwargs):
+            raise RuntimeError("provider unavailable")
+
+    class FakeClient:
+        responses = FailingResponses()
+
+    monkeypatch.setattr(main, "client", FakeClient())
+    monkeypatch.setattr(main, "MODEL", "test-model")
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        payload = {"messages": [{"role": "user", "content": "Hello"}]}
+        response = client.post("/v1/chat", json=payload, headers=headers)
+        assert response.status_code == 502
+        usage = client.get("/v1/usage", headers=headers)
+        assert usage.status_code == 200
+        assert usage.json()["usage_today"] == 0
+        assert usage.json()["usage_remaining"] == 2
+
+
 def test_daily_chat_limit_is_enforced_per_account(monkeypatch, tmp_path):
     class FakeResponses:
         async def create(self, **kwargs):
