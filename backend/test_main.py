@@ -95,6 +95,7 @@ def test_chat_passes_context_and_disables_provider_storage(monkeypatch, tmp_path
         "reply": "A blue car.",
         "usage_remaining": 1,
         "daily_limit": 2,
+        "plan": "free",
     }
     assert captured["input"] == payload["messages"]
     assert captured["store"] is False
