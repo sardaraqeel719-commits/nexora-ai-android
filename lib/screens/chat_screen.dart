@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../services/chat_history_service.dart';
 import '../services/chat_service.dart';
@@ -23,9 +25,12 @@ class _ChatScreenState extends State<ChatScreen> {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
   final _service = ChatService();
+  final stt.SpeechToText _speech = stt.SpeechToText();
+  final FlutterTts _tts = FlutterTts();
   final List<_ChatMessage> _messages = [];
   late String? _conversationId = widget.conversationId;
   bool _isSending = false;
+  bool _isListening = false;
   bool _isLoading = true;
   String? _usageLabel;
 
@@ -64,6 +69,8 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
+    _speech.stop();
+    _tts.stop();
     _service.close();
     super.dispose();
   }
@@ -132,6 +139,66 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) {
         setState(() => _isSending = false);
         _scrollToBottom();
+      }
+    }
+  }
+
+  Future<void> _toggleListening() async {
+    if (_isListening) {
+      await _speech.stop();
+      if (mounted) setState(() => _isListening = false);
+      return;
+    }
+    try {
+      final available = await _speech.initialize(
+        onStatus: (status) {
+          if ((status == 'done' || status == 'notListening') && mounted) {
+            setState(() => _isListening = false);
+          }
+        },
+        onError: (_) {
+          if (mounted) setState(() => _isListening = false);
+        },
+      );
+      if (!available) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Speech recognition is unavailable. Check microphone permission and device speech services.')),
+          );
+        }
+        return;
+      }
+      await _speech.listen(
+        onResult: (result) {
+          if (!mounted) return;
+          setState(() {
+            _controller.text = result.recognizedWords;
+            _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
+          });
+        },
+        listenFor: const Duration(seconds: 30),
+        pauseFor: const Duration(seconds: 3),
+      );
+      if (mounted) setState(() => _isListening = true);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isListening = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not start voice input. Please check microphone permission.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _speak(String text) async {
+    try {
+      await _tts.stop();
+      await _tts.speak(text);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Text-to-speech is unavailable on this device.')),
+        );
       }
     }
   }
@@ -239,7 +306,22 @@ class _ChatScreenState extends State<ChatScreen> {
                                   ? Border.all(color: Colors.orangeAccent)
                                   : null,
                             ),
-                            child: SelectableText(message.text),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SelectableText(message.text),
+                                if (!message.isUser && !message.isError)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'Read response aloud',
+                                      onPressed: () => _speak(message.text),
+                                      icon: const Icon(Icons.volume_up_outlined, size: 19),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         );
                       },
@@ -271,7 +353,13 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
+                IconButton.filledTonal(
+                  onPressed: _isSending ? null : _toggleListening,
+                  tooltip: _isListening ? 'Stop voice input' : 'Voice input',
+                  icon: Icon(_isListening ? Icons.stop_circle_outlined : Icons.mic_none_rounded),
+                ),
+                const SizedBox(width: 4),
                 IconButton.filled(
                   onPressed: _isSending || _isLoading ? null : _sendMessage,
                   icon: const Icon(Icons.send_rounded),
