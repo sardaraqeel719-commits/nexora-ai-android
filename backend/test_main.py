@@ -111,6 +111,7 @@ def test_daily_chat_limit_is_enforced_per_account(monkeypatch, tmp_path):
         responses = FakeResponses()
 
     monkeypatch.setattr(main, "client", FakeClient())
+    monkeypatch.setattr(main, "MODEL", "test-model")
     with TestClient(main.app) as client:
         headers = _verified_chat_user(client, monkeypatch, tmp_path)
         payload = {"messages": [{"role": "user", "content": "Hello"}]}
