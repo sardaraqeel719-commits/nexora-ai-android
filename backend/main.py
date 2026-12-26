@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 load_dotenv()
 API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
-MODEL = os.getenv("OPENAI_MODEL", "gpt-6-luna").strip()
+MODEL = os.getenv("OPENAI_MODEL", "gpt-6.2-sol").strip()
 client = AsyncOpenAI(api_key=API_KEY) if API_KEY else None
 
 
@@ -50,6 +50,7 @@ async def chat(payload: ChatRequest):
             ),
             input=payload.message.strip(),
             max_output_tokens=1200,
+            store=False,
         )
         reply = response.output_text.strip()
         if not reply:
