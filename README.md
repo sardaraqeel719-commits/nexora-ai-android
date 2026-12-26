@@ -8,7 +8,7 @@ NEXORA AI is an Android-first, Flutter-based all-in-one AI assistant.
 
 The repository contains a Flutter starter UI, a chat screen/client, and an initial FastAPI backend gateway. The chat client can call the backend when `API_BASE_URL` is configured. A working AI response still requires a deployed/running backend and a valid server-side OpenAI API key.
 
-The project is not yet production-ready. User accounts, persistent conversation history, voice, image generation, document processing, web search, subscriptions, authentication, rate limiting, and production monitoring remain future work.
+The project is not yet production-ready. The app now includes initial email/password registration and sign-in screens, a profile/sign-out screen, secure device token storage, and a backend JWT account API. Conversation history is still stored locally on the device and is not yet synced to accounts. Email verification, password reset, voice, image generation, document processing, web search, subscriptions, rate limiting, and production monitoring remain future work.
 
 ## Run the Flutter app
 
@@ -21,6 +21,10 @@ The project is not yet production-ready. User accounts, persistent conversation 
 ## Run the backend
 
 See [backend/README.md](backend/README.md). The backend reads `OPENAI_API_KEY` from a server-side environment file and calls the OpenAI Responses API. Never place this key in Flutter/Dart code or commit a real `.env` file.
+
+## Account setup
+
+The mobile account screens use the same `API_BASE_URL` build-time setting as chat. The backend must be deployed with a persistent database path and unique `AUTH_SECRET_KEY` before registration or sign-in can work. See [backend/README.md](backend/README.md) for server configuration. Session tokens are stored using Android secure storage; never place server secrets in the app.
 
 ## Technology
 
