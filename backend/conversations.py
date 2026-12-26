@@ -1,8 +1,8 @@
 import json
 import sqlite3
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Path as ApiPath
+from pydantic import BaseModel, Field, model_validator
 
 from auth import UserResponse, _connect, get_current_user
 
@@ -18,6 +18,13 @@ class ConversationPayload(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     updated_at: int = Field(ge=0)
     messages: list[ConversationMessage] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def validate_total_content(self):
+        total_chars = sum(len(message.content) for message in self.messages)
+        if total_chars > 100_000:
+            raise ValueError("A conversation cannot exceed 100,000 characters.")
+        return self
 
 
 def _ensure_table(connection: sqlite3.Connection) -> None:
@@ -61,7 +68,7 @@ def list_conversations(user: UserResponse = Depends(get_current_user)):
 
 @router.get("/{conversation_id}")
 def get_conversation(
-    conversation_id: str,
+    conversation_id: str = ApiPath(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"),
     user: UserResponse = Depends(get_current_user),
 ):
     with _connect() as connection:
