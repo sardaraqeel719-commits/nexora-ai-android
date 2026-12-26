@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'screens/chat_screen.dart';
 
 void main() {
   runApp(const NexoraApp());
@@ -76,7 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
           index: _selectedIndex,
           children: [
             _buildHome(),
-            _buildSimplePage('Chat', Icons.chat_bubble_outline),
+            const ChatScreen(),
             _buildSimplePage('Tools', Icons.grid_view_rounded),
             _buildSimplePage('History', Icons.history),
           ],
