@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -41,6 +43,8 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _documentName;
   String? _documentContext;
   bool _isUploadingDocument = false;
+  Timer? _streamUpdateTimer;
+  String? _pendingStreamText;
 
   @override
   void initState() {
@@ -75,6 +79,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _streamUpdateTimer?.cancel();
     _controller.dispose();
     _scrollController.dispose();
     _speech.stop();
@@ -199,15 +204,10 @@ class _ChatScreenState extends State<ChatScreen> {
               '${documentContext.substring(0, documentContext.length > availableContext ? availableContext : documentContext.length)}';
         }
       }
-      final result = await _service.sendMessagesStreaming(requestMessages, (partialText) {
-        if (!mounted) return;
-        setState(() {
-          if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
-            _messages[_messages.length - 1] = _ChatMessage(text: partialText, isUser: false);
-          }
-        });
-        _scrollToBottom();
-      });
+      final result = await _service.sendMessagesStreaming(requestMessages, _queueStreamUpdate);
+      _streamUpdateTimer?.cancel();
+      _streamUpdateTimer = null;
+      _pendingStreamText = null;
       if (!mounted) return;
       setState(() {
         if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
@@ -308,14 +308,34 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  void _scrollToBottom() {
+  void _queueStreamUpdate(String partialText) {
+    _pendingStreamText = partialText;
+    if (_streamUpdateTimer?.isActive ?? false) return;
+    _streamUpdateTimer = Timer(const Duration(milliseconds: 80), () {
+      _streamUpdateTimer = null;
+      final text = _pendingStreamText;
+      if (!mounted || text == null) return;
+      setState(() {
+        if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
+          _messages[_messages.length - 1] = _ChatMessage(text: text, isUser: false);
+        }
+      });
+      _scrollToBottom(animate: false);
+    });
+  }
+
+  void _scrollToBottom({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
+      if (!_scrollController.hasClients) return;
+      final position = _scrollController.position;
+      if (animate) {
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
+          position.maxScrollExtent,
+          duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
         );
+      } else {
+        _scrollController.jumpTo(position.maxScrollExtent);
       }
     });
   }
@@ -325,7 +345,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 12, 10),
+          padding: const EdgeInsets.fromLTRB(20, 6, 12, 6),
           child: Row(
             children: [
               const Icon(Icons.auto_awesome, color: Color(0xFF9CB0FF)),
@@ -386,7 +406,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     )
                   : ListView.builder(
                       controller: _scrollController,
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                       itemCount: _messages.length + (_isSending && _messages.isNotEmpty && _messages.last.text.isEmpty ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (_isSending && _messages.isNotEmpty && _messages.last.text.isEmpty && index == _messages.length) {
@@ -404,7 +424,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               ? Alignment.centerRight
                               : Alignment.centerLeft,
                           child: Container(
-                            constraints: const BoxConstraints(maxWidth: 310),
+                            constraints: const BoxConstraints(maxWidth: 330),
                             margin: const EdgeInsets.symmetric(vertical: 6),
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
@@ -456,7 +476,7 @@ class _ChatScreenState extends State<ChatScreen> {
         SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
