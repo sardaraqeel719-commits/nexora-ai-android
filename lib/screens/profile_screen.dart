@@ -112,9 +112,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _inviteFriend() async {
     const downloadUrl = 'https://github.com/sardaraqeel719-commits/nexora-ai-android/releases/latest';
-    await Share.share(
-      'Try NEXORA AI — Intelligence Without Limits. Download the app here: $downloadUrl',
-      subject: 'NEXORA AI app',
+    await SharePlus.instance.share(
+      ShareParams(
+        text: 'Try NEXORA AI — Intelligence Without Limits. Download the app here: $downloadUrl',
+        subject: 'NEXORA AI app',
+      ),
     );
   }
 
