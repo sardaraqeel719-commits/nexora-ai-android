@@ -9,6 +9,8 @@ import 'screens/chat_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/translation_screen.dart';
 import 'screens/writing_assistant_screen.dart';
+import 'screens/deep_research_screen.dart';
+import 'screens/image_generation_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -354,6 +356,10 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             _featureCard('Translation', Icons.translate_rounded, 'Translate the text I provide. Ask me for the target language if it is missing.'),
             _featureCard('Writing Assistant', Icons.edit_note_rounded, 'Help me write or improve a piece of writing. Ask about the audience and tone if needed.'),
+            _featureCard('Web Search & Deep Research', Icons.travel_explore_rounded, 'Research a topic using public web sources and prepare a cited report.'),
+            _featureCard('AI Image Generator', Icons.image_outlined, 'Create an image from a detailed text description.'),
+            _featureCard('Web Search & Deep Research', Icons.travel_explore_rounded, 'Research a topic using public web sources and prepare a cited report.'),
+            _featureCard('AI Image Generator', Icons.image_outlined, 'Create an image from a detailed text description.'),
             _featureCard('Study Assistant', Icons.school_outlined, 'Teach me a topic step by step, use clear examples, and check my understanding.'),
             _featureCard('Coding Assistant', Icons.code_rounded, 'Help me solve a programming problem. Explain the solution and provide correct code.'),
             _featureCard('Math Solver', Icons.calculate_outlined, 'Solve my math problem step by step and explain the reasoning clearly.'),
@@ -387,6 +393,14 @@ class _HomeScreenState extends State<HomeScreen> {
         } else if (title == 'Writing Assistant') {
           Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => const WritingAssistantScreen(),
+          ));
+        } else if (title == 'Web Search & Deep Research') {
+          Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const DeepResearchScreen(),
+          ));
+        } else if (title == 'AI Image Generator') {
+          Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const ImageGenerationScreen(),
           ));
         } else {
           _startChatWithPrompt(prompt);
