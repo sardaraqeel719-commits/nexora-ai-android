@@ -1,6 +1,8 @@
-# Render Blueprint for the NEXORA AI API.
-# After connecting this repository in Render, add the secret values marked
-# sync: false in the service Environment settings before testing registration.
+# Free Render preview deployment for the NEXORA AI API.
+# IMPORTANT: Free web services have an ephemeral filesystem. The SQLite
+# database below is suitable only for testing; accounts and chat data can be
+# lost whenever the service sleeps, restarts, or redeploys. Use durable external
+# storage before production.
 services:
   - type: web
     name: nexora-ai-api
@@ -8,16 +10,12 @@ services:
     rootDir: backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    plan: starter
+    plan: free
     healthCheckPath: /health
     autoDeploy: true
-    disk:
-      name: nexora-ai-data
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: AUTH_DATABASE_PATH
-        value: /data/nexora.db
+        value: /tmp/nexora.db
       - key: AUTH_SECRET_KEY
         generateValue: true
       - key: OPENAI_API_KEY
@@ -27,7 +25,7 @@ services:
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
-        value: "587"
+        value: "2525"
       - key: SMTP_USERNAME
         sync: false
       - key: SMTP_PASSWORD
