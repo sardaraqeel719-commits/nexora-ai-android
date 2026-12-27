@@ -60,6 +60,42 @@ void main() {
       service.close();
     });
 
+    test('searches public web with the signed-in session', () async {
+      final client = _FakeClient(
+        200,
+        jsonEncode({
+          'query': 'latest science news',
+          'result_count': 1,
+          'results': [
+            {
+              'title': 'Example science source',
+              'url': 'https://example.com/science',
+              'snippet': 'A short source excerpt.',
+            }
+          ],
+        }),
+      );
+      final service = ChatService(
+        client: client,
+        baseUrl: 'https://api.example.test',
+        tokenProvider: () async => 'search-session-token',
+      );
+
+      final results = await service.searchWeb('latest science news');
+
+      expect(results, hasLength(1));
+      expect(results.single['title'], 'Example science source');
+      expect(client.lastRequest?.url.toString(),
+          'https://api.example.test/v1/search');
+      expect(client.lastRequest?.headers['Authorization'],
+          'Bearer search-session-token');
+      expect(
+        jsonDecode((client.lastRequest as http.Request).body),
+        {'query': 'latest science news', 'max_results': 5},
+      );
+      service.close();
+    });
+
     test('explains when backend URL is not configured', () async {
       final service = ChatService(
         client: _FakeClient(200, '{}'),
