@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import 'screens/auth_screen.dart';
 import 'screens/profile_screen.dart';
@@ -6,7 +7,9 @@ import 'services/auth_service.dart';
 import 'screens/chat_screen.dart';
 import 'screens/history_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   runApp(const NexoraApp());
 }
 
