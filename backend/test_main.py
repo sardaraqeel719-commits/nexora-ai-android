@@ -32,6 +32,31 @@ def test_health_endpoint():
     assert response.json()["status"] == "ok"
 
 
+def test_web_search_requires_authentication():
+    with TestClient(main.app) as client:
+        response = client.post("/v1/search", json={"query": "latest science news"})
+    assert response.status_code == 401
+
+
+def test_web_search_returns_sources(monkeypatch, tmp_path):
+    expected = [{
+        "title": "Example science source",
+        "url": "https://example.com/science",
+        "snippet": "A short source excerpt.",
+    }]
+    monkeypatch.setattr(main, "search_web", lambda query, max_results: expected)
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/search",
+            json={"query": "latest science news", "max_results": 5},
+            headers=headers,
+        )
+    assert response.status_code == 200
+    assert response.json()["result_count"] == 1
+    assert response.json()["results"] == expected
+
+
 def _verified_chat_user(client, monkeypatch, tmp_path):
     monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "users.db"))
@@ -89,6 +114,7 @@ def test_chat_rejects_more_than_24_turns(monkeypatch, tmp_path):
 
 def test_chat_passes_context_and_disables_provider_storage(monkeypatch, tmp_path):
     captured = {}
+    monkeypatch.setattr(main, "search_web", lambda query, max_results: [])
 
     class FakeResponses:
         async def create(self, **kwargs):
@@ -121,6 +147,41 @@ def test_chat_passes_context_and_disables_provider_storage(monkeypatch, tmp_path
     assert captured["input"] == payload["messages"]
     assert captured["store"] is False
 
+
+
+def test_chat_adds_live_web_sources_to_ai_context(monkeypatch, tmp_path):
+    captured = {}
+
+    class FakeResponses:
+        async def create(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(output_text="A sourced answer.")
+
+    class FakeClient:
+        responses = FakeResponses()
+
+    monkeypatch.setattr(main, "client", FakeClient())
+    monkeypatch.setattr(main, "groq_client", None)
+    monkeypatch.setattr(main, "MODEL", "test-model")
+    monkeypatch.setattr(
+        main,
+        "search_web",
+        lambda query, max_results: [{
+            "title": "Trusted reference",
+            "url": "https://example.org/reference",
+            "snippet": "Verified public information excerpt.",
+        }],
+    )
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/chat",
+            json={"messages": [{"role": "user", "content": "Explain the latest science discovery today"}]},
+            headers=headers,
+        )
+    assert response.status_code == 200
+    assert "LIVE WEB SEARCH RESULTS" in captured["instructions"]
+    assert "https://example.org/reference" in captured["instructions"]
 
 
 def test_provider_failure_refunds_daily_chat_usage(monkeypatch, tmp_path):
