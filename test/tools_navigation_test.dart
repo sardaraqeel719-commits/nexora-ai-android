@@ -3,8 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexora_ai/main.dart';
 
 void main() {
-  testWidgets('translation tool opens chat with a prepared prompt',
-      (tester) async {
+  testWidgets('translation tool opens its dedicated screen', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: HomeScreen(onSignOut: () {})),
     );
@@ -17,12 +16,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
 
-    final chatInputs = tester.widgetList<TextField>(find.byType(TextField));
-    expect(
-      chatInputs.any(
-        (field) => field.controller?.text.contains('Translate the text') ?? false,
-      ),
-      isTrue,
-    );
+    expect(find.text('AI Translation'), findsOneWidget);
+    expect(find.text('Translate from'), findsOneWidget);
+    expect(find.text('Translate to'), findsOneWidget);
+    expect(find.text('Translate'), findsOneWidget);
   });
 }
