@@ -127,7 +127,9 @@ class AuthService {
 
   Future<Map<String, dynamic>> signInWithGoogle() async {
     try {
-      final googleUser = await GoogleSignIn().signIn();
+      final googleUser = await GoogleSignIn(
+        serverClientId: '838328177437-t35u0q60fjh43o1nhd9n8v7hn5s32j5e.apps.googleusercontent.com',
+      ).signIn();
       if (googleUser == null) {
         throw Exception('Google sign-in was cancelled.');
       }
