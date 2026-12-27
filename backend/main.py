@@ -15,6 +15,7 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
 from auth import UserResponse, _connect, get_current_user, router as auth_router
+from admin import router as admin_router
 from conversations import router as conversations_router
 import firestore_store
 from islamic_knowledge import get_islamic_context
@@ -233,6 +234,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="NEXORA AI API", version="0.5.0", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(admin_router)
 app.include_router(conversations_router)
 
 
