@@ -126,7 +126,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollToBottom();
     try {
       final history = _messages
-          .where((message) => !message.isError)
+          .where((message) => !message.isError && message.text.trim().isNotEmpty)
           .toList(growable: false);
       final recent = history.length > 24
           ? history.sublist(history.length - 24)
