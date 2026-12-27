@@ -5,8 +5,6 @@ qualified scholarship, or a complete searchable Islamic library.
 """
 from __future__ import annotations
 
-import re
-
 ISLAMIC_TOPICS = {
     "foundations": {
         "title": "اسلام کی بنیادیں",
