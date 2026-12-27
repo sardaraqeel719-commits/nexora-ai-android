@@ -8,6 +8,7 @@ import 'services/auth_service.dart';
 import 'screens/chat_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/translation_screen.dart';
+import 'screens/writing_assistant_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -382,6 +383,10 @@ class _HomeScreenState extends State<HomeScreen> {
         if (title == 'Translation') {
           Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => const TranslationScreen(),
+          ));
+        } else if (title == 'Writing Assistant') {
+          Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const WritingAssistantScreen(),
           ));
         } else {
           _startChatWithPrompt(prompt);
