@@ -18,13 +18,22 @@ def search_web(query: str, max_results: int = 5) -> list[dict[str, str]]:
     if not safe_query:
         return []
 
-    raw_results = DDGS(timeout=10).text(
-        safe_query,
-        region="wt-wt",
-        safesearch="moderate",
-        max_results=max(1, min(max_results, 8)),
-        backend="auto",
-    )
+    limit = max(1, min(max_results, 8))
+    raw_results: list[dict[str, Any]] = []
+    # Try Google's public search backend first, then fall back to metasearch.
+    for backend in ("google", "auto"):
+        try:
+            raw_results = DDGS(timeout=10).text(
+                safe_query,
+                region="wt-wt",
+                safesearch="moderate",
+                max_results=limit,
+                backend=backend,
+            )
+            if raw_results:
+                break
+        except Exception:
+            logger.warning("Web search backend %s failed; trying fallback", backend, exc_info=True)
     results: list[dict[str, str]] = []
     seen_urls: set[str] = set()
     for item in raw_results or []:
