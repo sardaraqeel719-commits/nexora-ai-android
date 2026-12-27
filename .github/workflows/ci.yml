@@ -65,6 +65,11 @@ jobs:
           grep -q 'applicationId = "com.nexoraai.app"' android/app/build.gradle.kts
       - name: Cache Gradle dependencies
         uses: gradle/actions/setup-gradle@v4
+      - name: Keep a stable CI debug signing key for Firebase Google Sign-In
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: nexora-ai-android-debug-keystore-v1
       - name: Install Flutter dependencies
         run: flutter pub get
       - name: Analyze Dart code
