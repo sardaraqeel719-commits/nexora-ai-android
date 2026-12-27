@@ -442,7 +442,10 @@ async def chat(
         )
         if should_search:
             try:
-                web_results = await asyncio.to_thread(search_web, latest_user_message, 5)
+                web_results = await asyncio.wait_for(
+                    asyncio.to_thread(search_web, latest_user_message, 5),
+                    timeout=4,
+                )
                 if web_results:
                     source_lines = []
                     for index, item in enumerate(web_results, start=1):
