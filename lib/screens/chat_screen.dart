@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../services/chat_history_service.dart';
@@ -117,6 +118,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _conversationId ??= DateTime.now().microsecondsSinceEpoch.toString();
     setState(() {
       _messages.add(_ChatMessage(text: prompt, isUser: true));
+      _messages.add(const _ChatMessage(text: '', isUser: false));
       _controller.clear();
       _isSending = true;
     });
@@ -135,20 +137,35 @@ class _ChatScreenState extends State<ChatScreen> {
                 'content': message.text,
               })
           .toList(growable: false);
-      final result = await _service.sendMessages(requestMessages);
+      final result = await _service.sendMessagesStreaming(requestMessages, (partialText) {
+        if (!mounted) return;
+        setState(() {
+          if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
+            _messages[_messages.length - 1] = _ChatMessage(text: partialText, isUser: false);
+          }
+        });
+        _scrollToBottom();
+      });
       if (!mounted) return;
       setState(() {
-        _messages.add(_ChatMessage(text: result.reply, isUser: false));
+        if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
+          _messages[_messages.length - 1] = _ChatMessage(text: result.reply, isUser: false);
+        }
         _usageLabel = 'Daily messages remaining: ${result.usageRemaining} / ${result.dailyLimit}';
       });
       await _saveMessages();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _messages.add(_ChatMessage(
-            text: error.toString().replaceFirst('Exception: ', ''),
-            isUser: false,
-            isError: true,
-          )));
+      setState(() {
+        if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError && _messages.last.text.isEmpty) {
+          _messages.removeLast();
+        }
+        _messages.add(_ChatMessage(
+          text: error.toString().replaceFirst('Exception: ', ''),
+          isUser: false,
+          isError: true,
+        ));
+      });
     } finally {
       if (mounted) {
         setState(() => _isSending = false);
@@ -329,7 +346,23 @@ class _ChatScreenState extends State<ChatScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                SelectableText(message.text),
+                                if (message.isUser || message.isError)
+                                  SelectableText(message.text)
+                                else
+                                  MarkdownBody(
+                                    data: message.text,
+                                    selectable: true,
+                                    styleSheet: MarkdownStyleSheet(
+                                      p: const TextStyle(color: Colors.white, fontSize: 14, height: 1.55),
+                                      h1: const TextStyle(color: Color(0xFF65D9FF), fontSize: 23, fontWeight: FontWeight.w800, height: 1.3),
+                                      h2: const TextStyle(color: Color(0xFF83B9FF), fontSize: 20, fontWeight: FontWeight.w800, height: 1.3),
+                                      h3: const TextStyle(color: Color(0xFFB6A0FF), fontSize: 17, fontWeight: FontWeight.w800, height: 1.3),
+                                      strong: const TextStyle(color: Color(0xFF8FE6FF), fontWeight: FontWeight.w800),
+                                      em: const TextStyle(color: Color(0xFFD5C7FF), fontStyle: FontStyle.italic),
+                                      listBullet: const TextStyle(color: Color(0xFF65D9FF), fontSize: 14),
+                                      code: const TextStyle(color: Color(0xFFFFD68A), backgroundColor: Color(0xFF0B1425), fontSize: 13),
+                                    ),
+                                  ),
                                 if (!message.isUser && !message.isError)
                                   Align(
                                     alignment: Alignment.centerRight,
