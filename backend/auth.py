@@ -57,7 +57,14 @@ class TokenResponse(BaseModel):
 
 
 def _database_path() -> str:
-    return os.getenv("AUTH_DATABASE_PATH", "backend/nexora.db")
+    configured = os.getenv("AUTH_DATABASE_PATH", "").strip()
+    if configured:
+        return configured
+    # Vercel serverless deployments have a read-only application directory;
+    # only /tmp is writable. Firestore remains the persistent account store.
+    if os.getenv("VERCEL", "").strip().lower() in {"1", "true"}:
+        return "/tmp/nexora.db"
+    return "backend/nexora.db"
 
 
 def _connect():
