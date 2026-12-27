@@ -25,10 +25,11 @@ Use a persistent volume mounted at `/data`. Without persistent storage, SQLite a
 - `AUTH_SECRET_KEY`: unique random secret of at least 32 characters.
 - `AUTH_DATABASE_PATH`: `/data/nexora.db` on persistent storage.
 - `OPENAI_MODEL`: required exact model ID enabled for your API project; the backend intentionally has no guessed default.
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM`: required for production email verification and password recovery.
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: backend-only Firebase service-account JSON secret (or configure Application Default Credentials); required to verify Firebase ID tokens.
+- `FIREBASE_USE_FIRESTORE=true`: optional; enables Firestore conversation storage after Firebase credentials are configured.
 - `PREMIUM_ADMIN_KEY`: optional server-only administrative secret; never put it in the Android app.
 
-Set the host's health-check path to `/health`. After deployment, verify `GET /health`, account registration and email delivery, then authenticated `POST /v1/chat`.
+Set the host's health-check path to `/health`. After deployment, verify `GET /health`, account registration and email delivery, then Firebase email/password sign-up, email verification, `POST /v1/auth/firebase-session`, authenticated `POST /v1/chat`, and conversation sync.
 
 ## Android connection
 
