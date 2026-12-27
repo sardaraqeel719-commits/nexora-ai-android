@@ -45,7 +45,7 @@ def extract_pdf_text(data: bytes) -> tuple[int, str]:
                 piece = page_text[:remaining]
                 chunks.append(piece)
                 total += len(piece)
-        return page_count, "\\n\\n".join(chunks)
+        return page_count, "\n\n".join(chunks)
     except ValueError:
         raise
     except Exception as exc:
