@@ -1,9 +1,4 @@
-"""Optional Firestore persistence for authenticated conversation data.
-
-Firestore is enabled only when FIREBASE_USE_FIRESTORE=true. Credentials are
-loaded from FIREBASE_SERVICE_ACCOUNT_JSON or Application Default Credentials.
-Never place service-account credentials in the mobile app or repository.
-"""
+"""Firebase Admin initialization and optional Firestore persistence."""
 import json
 import os
 from functools import lru_cache
@@ -17,27 +12,31 @@ def firestore_enabled() -> bool:
 
 
 @lru_cache(maxsize=1)
-def get_firestore_client():
-    if not firestore_enabled():
-        return None
-
-    raw_credentials = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+def get_firebase_app():
     try:
-        firebase_app = firebase_admin.get_app()
+        return firebase_admin.get_app()
     except ValueError:
+        raw_credentials = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
         if raw_credentials:
             try:
                 service_account = json.loads(raw_credentials)
             except json.JSONDecodeError as exc:
                 raise RuntimeError("FIREBASE_SERVICE_ACCOUNT_JSON must contain valid JSON.") from exc
-            firebase_app = firebase_admin.initialize_app(
-                credentials.Certificate(service_account)
-            )
-        else:
-            # Uses GOOGLE_APPLICATION_CREDENTIALS or the host's attached identity.
-            firebase_app = firebase_admin.initialize_app()
+            credential = credentials.Certificate(service_account)
+            return firebase_admin.initialize_app(credential)
+        # Uses GOOGLE_APPLICATION_CREDENTIALS or the host's attached identity.
+        return firebase_admin.initialize_app()
 
-    return firestore.client(app=firebase_app)
+
+@lru_cache(maxsize=1)
+def get_firestore_client():
+    if not firestore_enabled():
+        return None
+    return firestore.client(app=get_firebase_app())
+
+
+def verify_firebase_id_token(id_token: str) -> dict:
+    return firebase_admin.auth.verify_id_token(id_token, app=get_firebase_app(), check_revoked=True)
 
 
 def _collection(user_id: int):
