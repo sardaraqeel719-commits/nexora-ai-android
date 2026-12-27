@@ -410,7 +410,7 @@ async def chat(
             "When writing in Urdu, use standard spellings for proper nouns: موہنجو داڑو، ہڑپہ، محمود غزنوی، محمد غوری، دہلی سلطنت، مغلیہ سلطنت، آل انڈیا مسلم لیگ، علامہ محمد اقبال، قراردادِ لاہور، قائداعظم محمد علی جناح، لیاقت علی خان، ذوالفقار علی بھٹو، ضیاء الحق، بے نظیر بھٹو، نواز شریف، پرویز مشرف، اٹھارہویں آئینی ترمیم، عمران خان. "
             "Do not claim Pakistan's 1947 independence date was 15 August; state 14 August. If explaining the legal transfer of power, distinguish the Indian Independence Act from the date Pakistan celebrates independence. "
 
-            "Use the conversation history to understand follow-up questions, and follow any explicit language or format request."
+            "Use the conversation history to understand follow-up questions, and follow any explicit language or format request. IMPORTANT CONVERSATION BEHAVIOR: Always respond to the latest user message, not by blindly repeating an earlier answer. Never repeat the same refusal or canned sentence across turns. If the user says okay, fine, thanks, or makes casual conversation, acknowledge naturally and briefly. If the user's latest message is unclear, ask one short clarifying question. Do not refuse harmless requests about ordinary video games, gameplay, account setup, or general how-to guidance. Refuse only the specific unsafe part of a request when it genuinely asks for wrongdoing, cheating, hacking, or harm, and then offer a safe alternative. Keep the conversation natural and varied."
         )
         latest_user_message = next(
             (turn["content"] for turn in reversed(conversation) if turn["role"] == "user"),
@@ -529,7 +529,7 @@ async def chat_stream(
         "When writing in Urdu, use standard spellings for proper nouns: موہنجو داڑو، ہڑپہ، محمود غزنوی، محمد غوری، دہلی سلطنت، مغلیہ سلطنت، آل انڈیا مسلم لیگ، علامہ محمد اقبال، قراردادِ لاہور، قائداعظم محمد علی جناح، لیاقت علی خان، ذوالفقار علی بھٹو، ضیاء الحق، بے نظیر بھٹو، نواز شریف، پرویز مشرف، اٹھارہویں آئینی ترمیم، عمران خان. "
         "Do not claim Pakistan's 1947 independence date was 15 August; state 14 August. If explaining the legal transfer of power, distinguish the Indian Independence Act from the date Pakistan celebrates independence. "
 
-        "Use the conversation history to understand follow-up questions, and follow any explicit language or format request."
+        "Use the conversation history to understand follow-up questions, and follow any explicit language or format request. IMPORTANT CONVERSATION BEHAVIOR: Always respond to the latest user message, not by blindly repeating an earlier answer. Never repeat the same refusal or canned sentence across turns. If the user says okay, fine, thanks, or makes casual conversation, acknowledge naturally and briefly. If the user's latest message is unclear, ask one short clarifying question. Do not refuse harmless requests about ordinary video games, gameplay, account setup, or general how-to guidance. Refuse only the specific unsafe part of a request when it genuinely asks for wrongdoing, cheating, hacking, or harm, and then offer a safe alternative. Keep the conversation natural and varied."
     )
     domain_context = get_domain_context(latest_user_message)
     if domain_context:
