@@ -246,6 +246,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           : () => setState(() {
                                 _isLogin = !_isLogin;
                                 _error = null;
+                                _canResendVerification = false;
                               }),
                       child: Text(_isLogin ? "Don't have an account? Sign up" : 'Already have an account? Sign in'),
                     ),
