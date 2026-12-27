@@ -480,11 +480,13 @@ def login(payload: LoginRequest, request: Request):
     _secret()
     with _connect() as connection:
         row = connection.execute(
-            "SELECT id, email, password_hash, is_verified FROM users WHERE email = ? COLLATE NOCASE",
+            "SELECT id, email, password_hash, is_verified, firebase_uid FROM users WHERE email = ? COLLATE NOCASE",
             (str(payload.email),),
         ).fetchone()
     if row is None or not password_hash.verify(payload.password, row["password_hash"]):
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+    if row["firebase_uid"]:
+        raise HTTPException(status_code=401, detail="This account uses Firebase sign-in. Please sign in through the app.")
     if not row["is_verified"]:
         raise HTTPException(status_code=403, detail="Please verify your email before signing in.")
     return _create_token(row["id"])
