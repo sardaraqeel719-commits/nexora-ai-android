@@ -301,11 +301,10 @@ class _ChatScreenState extends State<ChatScreen> {
                       itemBuilder: (context, index) {
                         if (_isSending && index == _messages.length) {
                           return const Padding(
-                            padding: EdgeInsets.all(12),
+                            padding: EdgeInsets.fromLTRB(8, 12, 8, 16),
                             child: Align(
                               alignment: Alignment.centerLeft,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2),
+                              child: _ThinkingIndicator(),
                             ),
                           );
                         }
@@ -391,6 +390,84 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ThinkingIndicator extends StatefulWidget {
+  const _ThinkingIndicator();
+
+  @override
+  State<_ThinkingIndicator> createState() => _ThinkingIndicatorState();
+}
+
+class _ThinkingIndicatorState extends State<_ThinkingIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF14213A),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF354B80)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(3, (index) {
+                  final phase = (_controller.value + index / 3) % 1;
+                  final lift = phase < 0.5
+                      ? phase * 2
+                      : (1 - phase) * 2;
+                  return Transform.translate(
+                    offset: Offset(0, -7 * lift),
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: index == 0
+                            ? const Color(0xFFB18CFF)
+                            : index == 1
+                                ? const Color(0xFF829EFF)
+                                : const Color(0xFF42D9F5),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  );
+                }),
+              );
+            },
+          ),
+          const SizedBox(height: 7),
+          const Text(
+            'Thinking...',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
