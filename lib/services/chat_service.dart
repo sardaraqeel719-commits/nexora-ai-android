@@ -110,6 +110,49 @@ class ChatService {
     return _decode(response);
   }
 
+  Future<List<Map<String, String>>> searchWeb(
+    String query, {
+    int maxResults = 5,
+  }) async {
+    final normalized = query.trim();
+    if (normalized.length < 2 || normalized.length > 500) {
+      throw Exception('Search query must be between 2 and 500 characters.');
+    }
+    if (maxResults < 1 || maxResults > 8) {
+      throw Exception('Search result count must be between 1 and 8.');
+    }
+    final token = await _requireToken();
+    final response = await _client
+        .post(
+          _endpoint('/v1/search'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({
+            'query': normalized,
+            'max_results': maxResults,
+          }),
+        )
+        .timeout(const Duration(seconds: 25));
+    final data = _decode(response);
+    final rawResults = data['results'];
+    if (rawResults is! List) {
+      throw Exception('The search service returned an invalid response.');
+    }
+    return rawResults
+        .whereType<Map>()
+        .map((item) => <String, String>{
+              'title': item['title']?.toString() ?? '',
+              'url': item['url']?.toString() ?? '',
+              'snippet': item['snippet']?.toString() ?? '',
+            })
+        .where((item) =>
+            item['title']!.isNotEmpty &&
+            item['url']!.startsWith('https://'))
+        .toList(growable: false);
+  }
+
   Future<ChatResult> sendMessagesStreaming(
     List<Map<String, String>> messages,
     void Function(String fullText) onText,
