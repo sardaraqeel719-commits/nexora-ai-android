@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'screens/auth_screen.dart';
 import 'screens/profile_screen.dart';
@@ -86,11 +87,64 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (_checking) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const _NexoraSplash();
     }
     return (_signedIn || _previewMode)
         ? HomeScreen(onSignOut: _signedOut, isPreview: _previewMode)
         : AuthScreen(onAuthenticated: _authenticated, onPreview: _enterPreview);
+  }
+}
+
+
+class _NexoraSplash extends StatelessWidget {
+  const _NexoraSplash();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF03081C),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 52),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 218,
+                height: 218,
+                child: SvgPicture.asset('assets/images/nexora_logo.svg'),
+              ),
+              const SizedBox(height: 28),
+              const Text(
+                'NEXORA AI',
+                style: TextStyle(
+                  fontSize: 27,
+                  letterSpacing: 3.2,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Intelligence Without Limits.',
+                style: TextStyle(color: Color(0xFF9CB8E8), fontSize: 13),
+              ),
+              const SizedBox(height: 34),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: const SizedBox(
+                  height: 4,
+                  child: LinearProgressIndicator(
+                    backgroundColor: Color(0xFF182B4B),
+                    color: Color(0xFF21C8FF),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
