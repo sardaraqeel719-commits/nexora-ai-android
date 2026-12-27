@@ -20,7 +20,15 @@ logger = logging.getLogger(__name__)
 load_dotenv()
 API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 MODEL = os.getenv("OPENAI_MODEL", "").strip()
-client = AsyncOpenAI(api_key=API_KEY) if API_KEY else None
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+openai_client = AsyncOpenAI(api_key=API_KEY) if API_KEY else None
+groq_client = (
+    AsyncOpenAI(api_key=GROQ_API_KEY, base_url="https://api.groq.com/openai/v1")
+    if GROQ_API_KEY else None
+)
+client = groq_client or openai_client
+
 
 
 class ChatTurn(BaseModel):
@@ -200,9 +208,10 @@ def _release_chat_request(user_id: int, usage_date: str) -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
-    close = getattr(client, "close", None)
-    if callable(close):
-        await close()
+    for provider_client in (openai_client, groq_client):
+        close = getattr(provider_client, "close", None)
+        if callable(close):
+            await close()
 
 
 app = FastAPI(title="NEXORA AI API", version="0.5.0", lifespan=lifespan)
@@ -331,7 +340,8 @@ async def chat(
     payload: ChatRequest,
     user: UserResponse = Depends(get_current_user),
 ):
-    if client is None or not MODEL:
+    active_model = GROQ_MODEL if groq_client else MODEL
+    if client is None or not active_model:
         raise HTTPException(status_code=503, detail="AI service is not configured on the server.")
     remaining, limit, plan, usage_date = _reserve_chat_request(user.id)
 
@@ -340,18 +350,27 @@ async def chat(
         for turn in payload.messages
     ]
     try:
-        response = await client.responses.create(
-            model=MODEL,
-            instructions=(
-                "You are NEXORA AI, a helpful and respectful assistant. "
-                "Reply in the same language as the latest user message unless asked otherwise. "
-                "Use the conversation history to understand follow-up questions."
-            ),
-            input=conversation,
-            max_output_tokens=1200,
-            store=False,
+        instructions = (
+            "You are NEXORA AI, a helpful and respectful assistant. "
+            "Reply in the same language as the latest user message unless asked otherwise. "
+            "Use the conversation history to understand follow-up questions."
         )
-        reply = response.output_text.strip()
+        if groq_client:
+            response = await groq_client.chat.completions.create(
+                model=active_model,
+                messages=[{"role": "system", "content": instructions}, *conversation],
+                max_tokens=1200,
+            )
+            reply = (response.choices[0].message.content or "").strip()
+        else:
+            response = await openai_client.responses.create(
+                model=active_model,
+                instructions=instructions,
+                input=conversation,
+                max_output_tokens=1200,
+                store=False,
+            )
+            reply = response.output_text.strip()
         if not reply:
             _release_chat_request(user.id, usage_date)
             raise HTTPException(status_code=502, detail="The AI returned an empty reply.")
