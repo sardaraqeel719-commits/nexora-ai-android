@@ -11,11 +11,12 @@ import firestore_store
 from auth import UserResponse, get_current_user
 
 router = APIRouter(tags=["admin"])
-ADMIN_EMAIL = os.getenv("NEXORA_ADMIN_EMAIL", "sardaraqeel701@gmail.com").strip().lower()
+ADMIN_EMAILS = {email.strip().lower() for email in os.getenv("NEXORA_ADMIN_EMAILS", "sardaraqeel701@gmail.com,sardaraqeel719@gmail.com").split(",") if email.strip()}
+ADMIN_EMAIL = os.getenv("NEXORA_ADMIN_EMAIL", "").strip().lower()
 
 
 def require_admin(user: UserResponse = Depends(get_current_user)) -> UserResponse:
-    if user.email.strip().lower() != ADMIN_EMAIL:
+    if user.email.strip().lower() not in (ADMIN_EMAILS | ({ADMIN_EMAIL} if ADMIN_EMAIL else set())):
         raise HTTPException(status_code=403, detail="Administrator access is restricted.")
     return user
 
@@ -84,7 +85,7 @@ def admin_send_notification(
         "title": payload.title.strip(),
         "body": payload.body.strip(),
         "created_at": now,
-        "created_by": ADMIN_EMAIL,
+        "created_by": user.email.strip().lower(),
     }
     db.collection("admin_notifications").add(notification)
 
