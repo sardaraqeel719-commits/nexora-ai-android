@@ -13,6 +13,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from pwdlib import PasswordHash
 
+import firestore_store
+
 router = APIRouter(prefix="/v1/auth", tags=["authentication"])
 bearer = HTTPBearer(auto_error=False)
 password_hash = PasswordHash.recommended()
@@ -85,6 +87,12 @@ def _connect():
         connection.execute(
             "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"
         )
+    if "firebase_uid" not in columns:
+        connection.execute("ALTER TABLE users ADD COLUMN firebase_uid TEXT")
+    connection.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_firebase_uid ON users(firebase_uid) "
+        "WHERE firebase_uid IS NOT NULL"
+    )
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS auth_action_tokens (
@@ -308,6 +316,62 @@ def get_current_user(
     if token_version != row["token_version"]:
         raise HTTPException(status_code=401, detail="Your session has expired. Please sign in again.")
     return UserResponse(id=row["id"], email=row["email"])
+
+
+
+class FirebaseSessionRequest(BaseModel):
+    id_token: str = Field(min_length=100, max_length=10000)
+
+
+@router.post("/firebase-session", response_model=TokenResponse)
+def firebase_session(payload: FirebaseSessionRequest, request: Request):
+    """Exchange a verified Firebase ID token for the API's short-lived session."""
+    _enforce_rate_limit("firebase_session", request, 30, 900)
+    try:
+        decoded = firestore_store.verify_firebase_id_token(payload.id_token)
+    except Exception:
+        raise HTTPException(status_code=401, detail="Firebase sign-in token is invalid or expired.")
+
+    uid = decoded.get("uid")
+    email = decoded.get("email")
+    if not isinstance(uid, str) or not uid or not isinstance(email, str) or not email:
+        raise HTTPException(status_code=401, detail="Firebase account is missing required identity details.")
+    if decoded.get("email_verified") is not True:
+        raise HTTPException(status_code=403, detail="Please verify your email before signing in.")
+
+    normalized_email = email.strip().lower()
+    now = datetime.now(timezone.utc).isoformat()
+    with _connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT id, email FROM users WHERE firebase_uid = ?", (uid,)
+        ).fetchone()
+        if row is None:
+            row = connection.execute(
+                "SELECT id, email FROM users WHERE email = ? COLLATE NOCASE",
+                (normalized_email,),
+            ).fetchone()
+            if row is not None:
+                connection.execute(
+                    "UPDATE users SET firebase_uid = ?, is_verified = 1 WHERE id = ?",
+                    (uid, row["id"]),
+                )
+            else:
+                cursor = connection.execute(
+                    "INSERT INTO users (email, password_hash, created_at, is_verified, firebase_uid) "
+                    "VALUES (?, ?, ?, 1, ?)",
+                    (normalized_email, password_hash.hash(secrets.token_urlsafe(48)), now, uid),
+                )
+                user_id = cursor.lastrowid
+                row = connection.execute(
+                    "SELECT id, email FROM users WHERE id = ?", (user_id,)
+                ).fetchone()
+        elif row["email"].lower() != normalized_email:
+            raise HTTPException(status_code=401, detail="Firebase account email does not match the linked account.")
+
+        user_id = row["id"]
+        connection.execute("UPDATE users SET is_verified = 1 WHERE id = ?", (user_id,))
+    return _create_token(user_id)
 
 
 @router.post("/register", status_code=202)
