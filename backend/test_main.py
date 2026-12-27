@@ -560,3 +560,40 @@ def test_chat_requires_explicit_model_configuration(monkeypatch, tmp_path):
     usage = client.get("/v1/usage", headers=headers)
     assert usage.status_code == 200
     assert usage.json()["usage_today"] == 0
+
+
+def test_chat_stream_emits_incremental_markdown_tokens(monkeypatch, tmp_path):
+    class FakeStream:
+        def __aiter__(self):
+            async def generate():
+                yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="## Hello"))])
+                yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=" **world**"))])
+            return generate()
+
+    class FakeCompletions:
+        async def create(self, **kwargs):
+            assert kwargs["stream"] is True
+            return FakeStream()
+
+    class FakeChat:
+        completions = FakeCompletions()
+
+    class FakeClient:
+        chat = FakeChat()
+
+    monkeypatch.setattr(main, "client", FakeClient())
+    monkeypatch.setattr(main, "groq_client", None)
+    monkeypatch.setattr(main, "MODEL", "test-model")
+    monkeypatch.setattr(main, "search_web", lambda query, max_results: [])
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/chat/stream",
+            json={"messages": [{"role": "user", "content": "Please explain Markdown headings"}]},
+            headers=headers,
+        )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert '"type": "delta"' in response.text
+    assert "## Hello" in response.text
+    assert '"type": "done"' in response.text
