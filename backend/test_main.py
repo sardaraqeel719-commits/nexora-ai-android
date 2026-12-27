@@ -1,8 +1,28 @@
 from types import SimpleNamespace
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 import main
+
+
+
+def test_invalid_smtp_port_returns_service_unavailable(monkeypatch):
+    import auth
+
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("SMTP_USERNAME", "user")
+    monkeypatch.setenv("SMTP_PASSWORD", "password")
+    monkeypatch.setenv("EMAIL_FROM", "noreply@example.com")
+    monkeypatch.setenv("SMTP_PORT", "not-a-port")
+
+    try:
+        auth._send_email("person@example.com", "Subject", "Body")
+    except HTTPException as exc:
+        assert exc.status_code == 503
+        assert exc.detail == "Email could not be delivered. Please try again later."
+    else:
+        raise AssertionError("Invalid SMTP port must return HTTP 503")
 
 
 def test_health_endpoint():

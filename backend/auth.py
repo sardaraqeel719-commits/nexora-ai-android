@@ -214,8 +214,8 @@ def _send_email(recipient: str, subject: str, body: str) -> None:
     message["From"] = sender
     message["To"] = recipient
     message.set_content(body)
-    port = int(os.getenv("SMTP_PORT", "587"))
     try:
+        port = int(os.getenv("SMTP_PORT", "587"))
         if port == 465:
             with smtplib.SMTP_SSL(host, port, timeout=15) as smtp:
                 smtp.login(username, password)
@@ -225,7 +225,7 @@ def _send_email(recipient: str, subject: str, body: str) -> None:
                 smtp.starttls()
                 smtp.login(username, password)
                 smtp.send_message(message)
-    except (OSError, smtplib.SMTPException):
+    except (OSError, smtplib.SMTPException, ValueError):
         raise HTTPException(
             status_code=503,
             detail="Email could not be delivered. Please try again later.",
