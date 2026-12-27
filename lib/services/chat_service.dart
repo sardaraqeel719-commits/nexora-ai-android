@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -94,6 +95,19 @@ class ChatService {
       usageRemaining: data['usage_remaining'] as int? ?? 0,
       dailyLimit: data['daily_limit'] as int? ?? 0,
     );
+  }
+
+  Future<Map<String, dynamic>> extractPdf(String filename, Uint8List bytes) async {
+    if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
+      throw Exception('PDF size must be between 1 byte and 10 MB.');
+    }
+    final token = await _requireToken();
+    final request = http.MultipartRequest('POST', _endpoint('/v1/documents/extract'))
+      ..headers['Authorization'] = 'Bearer $token'
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
+    final streamed = await _client.send(request).timeout(const Duration(seconds: 90));
+    final response = await http.Response.fromStream(streamed);
+    return _decode(response);
   }
 
   Future<ChatResult> sendMessagesStreaming(
