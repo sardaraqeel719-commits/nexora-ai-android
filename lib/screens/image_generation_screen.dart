@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 class ImageGenerationScreen extends StatefulWidget {
@@ -11,32 +16,132 @@ class ImageGenerationScreen extends StatefulWidget {
 
 class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
   final _controller = TextEditingController();
+  Uint8List? _imageBytes;
   String? _imageUrl;
+  String? _errorMessage;
   bool _isLoading = false;
-  int _generationSeed = 0;
+  int _retrySeconds = 0;
+  Timer? _retryTimer;
 
   @override
   void dispose() {
+    _retryTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  void _generate() {
+  void _startRetryCountdown(int seconds) {
+    _retryTimer?.cancel();
+    if (seconds <= 0) return;
+    setState(() => _retrySeconds = seconds);
+    _retryTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_retrySeconds <= 1) {
+        timer.cancel();
+        setState(() => _retrySeconds = 0);
+      } else {
+        setState(() => _retrySeconds--);
+      }
+    });
+  }
+
+  Future<void> _generate() async {
     final prompt = _controller.text.trim();
-    if (prompt.length < 3 || _isLoading) return;
-    final seed = DateTime.now().millisecondsSinceEpoch;
+    if (prompt.length < 3 || _isLoading || _retrySeconds > 0) return;
+
+    // Use the documented no-key Classic endpoint. The old implementation
+    // added an undocumented seed parameter and hid all HTTP failure details.
     final encodedPrompt = Uri.encodeComponent(prompt);
+    final url =
+        'https://image.pollinations.ai/prompt/$encodedPrompt?width=768&height=768';
+
     setState(() {
       _isLoading = true;
-      _generationSeed = seed;
-      _imageUrl =
-          'https://image.pollinations.ai/prompt/$encodedPrompt?width=768&height=768&seed=$seed';
+      _errorMessage = null;
+      _imageBytes = null;
+      _imageUrl = url;
     });
+
+    try {
+      final response = await http
+          .get(Uri.parse(url), headers: const {'Accept': 'image/*'})
+          .timeout(const Duration(seconds: 120));
+
+      final contentType = response.headers['content-type'] ?? '';
+      if (response.statusCode == 200 && contentType.startsWith('image/')) {
+        if (!mounted) return;
+        setState(() {
+          _imageBytes = response.bodyBytes;
+          _isLoading = false;
+          _errorMessage = null;
+        });
+        return;
+      }
+
+      var serviceMessage = '';
+      if (contentType.contains('application/json') ||
+          contentType.contains('text/plain')) {
+        final body = response.body;
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is Map) {
+            serviceMessage = (decoded['message'] ?? decoded['error'] ?? '')
+                .toString();
+          } else {
+            serviceMessage = body;
+          }
+        } catch (_) {
+          serviceMessage = body;
+        }
+      }
+
+      final retryHeader = response.headers['retry-after'];
+      final retryValue = retryHeader == null ? null : int.tryParse(retryHeader);
+      if (response.statusCode == 402 ||
+          response.statusCode == 429 ||
+          serviceMessage.toLowerCase().contains('free_limit')) {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _errorMessage =
+                'Free image limit reached. Please wait before generating another image.';
+          });
+          _startRetryCountdown(retryValue ?? 45);
+        }
+      } else if (response.statusCode == 502 ||
+          response.statusCode == 503 ||
+          response.statusCode == 504) {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _errorMessage =
+                'The free image server is busy right now. Please try again shortly.';
+          });
+          _startRetryCountdown(retryValue ?? 15);
+        }
+      } else {
+        throw Exception(
+          'Image service returned HTTP ${response.statusCode}'
+          '${serviceMessage.isEmpty ? '' : ': $serviceMessage'}',
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = error is TimeoutException
+            ? 'Image generation timed out. Please try again.'
+            : 'Could not generate the image. Please check your internet connection and try again.';
+      });
+    }
   }
 
   Future<void> _openImage() async {
     final url = _imageUrl;
-    if (url == null) return;
+    if (url == null || _imageBytes == null) return;
     try {
       await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     } catch (_) {
@@ -50,7 +155,7 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
 
   Future<void> _copyImageLink() async {
     final url = _imageUrl;
-    if (url == null) return;
+    if (url == null || _imageBytes == null) return;
     await Clipboard.setData(ClipboardData(text: url));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -90,77 +195,73 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
           ),
           const SizedBox(height: 8),
           FilledButton.icon(
-            onPressed: _isLoading ? null : _generate,
+            onPressed:
+                _isLoading || _retrySeconds > 0 ? null : _generate,
             icon: const Icon(Icons.auto_awesome),
-            label: const Text('Generate Image'),
+            label: Text(
+              _isLoading
+                  ? 'Generating...'
+                  : _retrySeconds > 0
+                      ? 'Try again in ${_retrySeconds}s'
+                      : 'Generate Image',
+            ),
           ),
           const SizedBox(height: 10),
           const Text(
-            'Free image generation • Up to 768px • Public service limit: one image every 45 seconds per IP.',
+            'Free image generation • Up to 768px • One image every 45 seconds per IP.',
             style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4),
           ),
           const Text(
             'Your prompt is sent to the image-generation service. Do not include private or sensitive information.',
             style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4),
           ),
-          if (_imageUrl != null) ...[
+          if (_isLoading) ...[
+            const SizedBox(height: 22),
+            Container(
+              height: 240,
+              decoration: BoxDecoration(
+                color: const Color(0xFF14213A),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              alignment: Alignment.center,
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 12),
+                  Text(
+                    'Creating your image...',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (_errorMessage != null) ...[
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF14213A),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                _errorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, height: 1.4),
+              ),
+            ),
+          ],
+          if (_imageBytes != null) ...[
             const SizedBox(height: 22),
             ClipRRect(
               borderRadius: BorderRadius.circular(18),
               child: AspectRatio(
                 aspectRatio: 1,
-                child: Image.network(
-                  _imageUrl!,
-                  key: ValueKey(_generationSeed),
+                child: Image.memory(
+                  _imageBytes!,
                   fit: BoxFit.contain,
-                  loadingBuilder: (context, child, progress) {
-                    if (progress == null) {
-                      if (_isLoading) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted && _isLoading) {
-                            setState(() => _isLoading = false);
-                          }
-                        });
-                      }
-                      return child;
-                    }
-                    return Container(
-                      color: const Color(0xFF14213A),
-                      alignment: Alignment.center,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const CircularProgressIndicator(),
-                          const SizedBox(height: 12),
-                          Text(
-                            progress.expectedTotalBytes == null
-                                ? 'Creating your image...'
-                                : 'Loading image...',
-                            style: const TextStyle(color: Colors.white70),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  errorBuilder: (context, error, stackTrace) {
-                    if (_isLoading) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && _isLoading) {
-                          setState(() => _isLoading = false);
-                        }
-                      });
-                    }
-                    return Container(
-                      color: const Color(0xFF14213A),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.all(20),
-                      child: const Text(
-                        'Image generation is temporarily unavailable. Please wait before trying again.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                    );
-                  },
+                  gaplessPlayback: true,
                 ),
               ),
             ),
