@@ -4,7 +4,7 @@ import os
 from functools import lru_cache
 
 import firebase_admin
-from firebase_admin import credentials, firestore
+from firebase_admin import auth as firebase_auth, credentials, firestore
 
 
 def firestore_enabled() -> bool:
@@ -36,7 +36,7 @@ def get_firestore_client():
 
 
 def verify_firebase_id_token(id_token: str) -> dict:
-    return firebase_admin.auth.verify_id_token(id_token, app=get_firebase_app(), check_revoked=True)
+    return firebase_auth.verify_id_token(id_token, app=get_firebase_app(), check_revoked=True)
 
 
 def _collection(user_id: int):
