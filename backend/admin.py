@@ -1,0 +1,117 @@
+"""Owner-only administration and Firebase Cloud Messaging endpoints."""
+import hashlib
+import os
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from firebase_admin import messaging
+
+import firestore_store
+from auth import UserResponse, get_current_user
+
+router = APIRouter(tags=["admin"])
+ADMIN_EMAIL = os.getenv("NEXORA_ADMIN_EMAIL", "sardaraqeel701@gmail.com").strip().lower()
+
+
+def require_admin(user: UserResponse = Depends(get_current_user)) -> UserResponse:
+    if user.email.strip().lower() != ADMIN_EMAIL:
+        raise HTTPException(status_code=403, detail="Administrator access is restricted.")
+    return user
+
+
+def _db():
+    if not firestore_store.firestore_enabled():
+        raise HTTPException(status_code=503, detail="Admin storage is not configured.")
+    try:
+        firestore_store.get_firebase_app()
+        return firestore_store.get_firestore_client()
+    except Exception:
+        raise HTTPException(status_code=503, detail="Admin storage is temporarily unavailable.")
+
+
+class DeviceTokenRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=4096)
+
+
+class AdminNotificationRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    body: str = Field(min_length=1, max_length=1000)
+
+
+@router.post("/v1/devices/token")
+def register_device_token(
+    payload: DeviceTokenRequest,
+    user: UserResponse = Depends(get_current_user),
+):
+    db = _db()
+    token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    db.collection("users").document(str(user.id)).collection("devices").document(token_hash).set({
+        "token": payload.token,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }, merge=True)
+    return {"status": "registered"}
+
+
+@router.get("/v1/admin/users")
+def admin_list_users(_: UserResponse = Depends(require_admin)):
+    db = _db()
+    users = []
+    for document in db.collection("users").stream():
+        profile = document.to_dict() or {}
+        email = str(profile.get("email") or "").strip()
+        if not email:
+            continue
+        users.append({
+            "id": document.id,
+            "name": profile.get("display_name") or profile.get("name") or email.split("@", 1)[0],
+            "email": email,
+            "verified": bool(profile.get("is_verified", False)),
+            "created_at": profile.get("created_at"),
+        })
+    users.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+    return {"users": users, "total": len(users)}
+
+
+@router.post("/v1/admin/notifications")
+def admin_send_notification(
+    payload: AdminNotificationRequest,
+    _: UserResponse = Depends(require_admin),
+):
+    db = _db()
+    now = datetime.now(timezone.utc).isoformat()
+    notification = {
+        "title": payload.title.strip(),
+        "body": payload.body.strip(),
+        "created_at": now,
+        "created_by": ADMIN_EMAIL,
+    }
+    db.collection("admin_notifications").add(notification)
+
+    tokens = []
+    for user_doc in db.collection("users").stream():
+        for device_doc in user_doc.reference.collection("devices").stream():
+            token = (device_doc.to_dict() or {}).get("token")
+            if isinstance(token, str) and token and token not in tokens:
+                tokens.append(token)
+
+    sent = 0
+    failed = 0
+    for offset in range(0, len(tokens), 500):
+        batch = tokens[offset:offset + 500]
+        try:
+            result = messaging.send_each_for_multicast(
+                messaging.MulticastMessage(
+                    notification=messaging.Notification(
+                        title=payload.title.strip(),
+                        body=payload.body.strip(),
+                    ),
+                    data={"type": "admin_broadcast"},
+                    tokens=batch,
+                )
+            )
+            sent += result.success_count
+            failed += result.failure_count
+        except Exception:
+            failed += len(batch)
+    return {"status": "sent", "devices": len(tokens), "sent": sent, "failed": failed}
