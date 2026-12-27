@@ -57,6 +57,8 @@ jobs:
           cp /tmp/nexora-wrapper/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/gradle-wrapper.properties
           chmod +x android/gradlew
           grep -q 'applicationId = "com.nexoraai.app"' android/app/build.gradle.kts
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
       - name: Install Flutter dependencies
         run: flutter pub get
       - name: Analyze Dart code
@@ -64,7 +66,21 @@ jobs:
       - name: Run Flutter tests
         run: flutter test
       - name: Build Android debug APK
-        run: flutter build apk --debug
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "APK build attempt $attempt of 3"
+            if flutter build apk --debug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed; retrying in ${delay}s to recover from transient repository errors."
+              sleep "$delay"
+            fi
+          done
+          echo "APK build failed after three attempts."
+          exit 1
       - name: Validate Android APK package and archive
         shell: bash
         run: |
@@ -90,7 +106,21 @@ jobs:
           retention-days: 7
 
       - name: Build Android debug app bundle
-        run: flutter build appbundle --debug
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "App bundle build attempt $attempt of 3"
+            if flutter build appbundle --debug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed; retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "App bundle build failed after three attempts."
+          exit 1
       - name: Upload Android debug app bundle
         uses: actions/upload-artifact@v4
         with:
