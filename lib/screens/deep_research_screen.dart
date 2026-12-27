@@ -50,7 +50,7 @@ class _DeepResearchScreenState extends State<DeepResearchScreen> {
           unique.putIfAbsent(item['url']!, () => item);
         }
       }
-      final sources = unique.values.take(8).toList(growable: false);
+      final sources = unique.values.take(6).toList(growable: false);
       if (sources.isEmpty) {
         throw Exception('No public sources were found. Please try a more specific topic.');
       }
@@ -63,9 +63,12 @@ class _DeepResearchScreenState extends State<DeepResearchScreen> {
       final sourceText = sources.asMap().entries.map((entry) {
         final index = entry.key + 1;
         final source = entry.value;
+        final title = source['title']!;
+        final url = source['url']!;
         final snippet = source['snippet']!;
-        return '[$index] ${source['title']}\nURL: ${source['url']}\n'
-            'Excerpt: ${snippet.length > 650 ? snippet.substring(0, 650) : snippet}';
+        return '[$index] ${title.length > 180 ? title.substring(0, 180) : title}\n'
+            'URL: ${url.length > 350 ? url.substring(0, 350) : url}\n'
+            'Excerpt: ${snippet.length > 500 ? snippet.substring(0, 500) : snippet}';
       }).join('\n\n');
 
       final result = await _service.sendMessages([
