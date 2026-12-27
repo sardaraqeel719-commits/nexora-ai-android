@@ -7,6 +7,7 @@ import 'screens/profile_screen.dart';
 import 'services/auth_service.dart';
 import 'screens/chat_screen.dart';
 import 'screens/history_screen.dart';
+import 'screens/translation_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -377,7 +378,15 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _featureCard(String title, IconData icon, String prompt) {
     return InkWell(
       borderRadius: BorderRadius.circular(18),
-      onTap: () => _startChatWithPrompt(prompt),
+      onTap: () {
+        if (title == 'Translation') {
+          Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const TranslationScreen(),
+          ));
+        } else {
+          _startChatWithPrompt(prompt);
+        }
+      },
       child: Ink(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
