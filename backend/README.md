@@ -103,31 +103,37 @@ This is a basic request-count quota, not a billing meter or token-cost budget. A
 
 **Payments are not enabled.** The admin grant endpoint is for internal testing only. It does not charge customers or verify payment receipts. Before accepting money, integrate a payment provider, verify signed webhooks, and implement renewals, cancellations, refunds, and reconciliation. Never put the admin key in the Android app.
 
-## Optional Firebase Cloud Firestore conversation storage
+## Firebase Authentication and optional Cloud Firestore
 
-The existing email/password account service remains the identity provider for this
-stage. When Firestore is enabled, the backend stores each account's conversations
-under `users/{internal_user_id}/conversations/{conversation_id}`. The authenticated
-backend derives the user ID from its verified bearer token; clients cannot choose
-another user's storage path.
+The Android app uses Firebase Authentication for email/password sign-up, sign-in,
+email verification links, and password-reset links. The backend verifies Firebase
+ID tokens with the Firebase Admin SDK, links verified identities to the internal
+account record, and issues its short-lived API session token. Existing API routes
+continue to use that API token, so chat, quota, and conversation authorization
+remain server-controlled.
 
-1. Install dependencies from `backend/requirements.txt` (includes Firebase Admin SDK).
-2. In the backend host's secret manager set `FIREBASE_USE_FIRESTORE=true`.
-3. Provide backend-only credentials using `FIREBASE_SERVICE_ACCOUNT_JSON` (the
-   complete service-account JSON as a secret) or Application Default Credentials
-   via `GOOGLE_APPLICATION_CREDENTIALS` / the host's attached service identity.
-4. Keep Firestore Security Rules denying all mobile-client reads and writes. The
-   Firebase Admin SDK accesses Firestore on the trusted server and is not governed
-   by client Security Rules.
-5. Deploy the backend and test authenticated conversation create/list/read/delete.
+- Enable Email/Password in Firebase Authentication.
+- Set `FIREBASE_SERVICE_ACCOUNT_JSON` in the backend host's secret manager, or
+  configure Application Default Credentials. This is required for backend token
+  verification even when Firestore persistence is not enabled.
+- The exchange endpoint is `POST /v1/auth/firebase-session`; it accepts a Firebase
+  ID token only over HTTPS and rejects unverified email addresses.
+- Existing legacy accounts can be linked by exact email only after Firebase has
+  verified that email. New Firebase users receive an internal account record on
+  their first successful session exchange.
 
-If `FIREBASE_USE_FIRESTORE` is unset or false, the current SQLite conversation
-store remains active. If Firestore is explicitly enabled but its credentials or
-connection fail, conversation endpoints return HTTP 503 rather than silently
-writing to a different store. This avoids hiding a cloud-storage outage.
+For cloud conversation persistence, additionally set `FIREBASE_USE_FIRESTORE=true`.
+The backend stores conversations under
+`users/{internal_user_id}/conversations/{conversation_id}`. The authenticated
+backend derives the user ID; clients cannot choose another user's storage path.
 
-**Important:** Do not commit a service-account JSON file, paste its private key into
-chat, or bundle it in the Android app. Create and store the credential only in the
-backend host's secret manager. Existing SQLite conversations are not automatically
-migrated; plan and verify a one-time migration before switching a live account to
-Firestore.
+Keep Firestore Security Rules denying all mobile-client reads and writes. The
+Firebase Admin SDK accesses Firestore on the trusted server and is not governed
+by client Security Rules. If Firestore is disabled, SQLite conversation storage
+remains active. If enabled but unavailable, conversation endpoints return HTTP 503
+rather than silently writing to a different store.
+
+**Important:** Never commit a service-account JSON file, paste its private key into
+chat, or bundle it in the Android app. Store it only as a backend-host secret.
+Existing SQLite conversations are not automatically migrated. Back up and plan a
+verified migration before changing live storage.
