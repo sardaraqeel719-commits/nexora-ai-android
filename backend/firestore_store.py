@@ -1,6 +1,7 @@
 """Firebase Admin initialization and optional Firestore persistence."""
 import json
 import os
+from datetime import datetime, timezone
 from functools import lru_cache
 
 import firebase_admin
@@ -71,3 +72,78 @@ def delete_user_conversation(user_id: int, conversation_id: str) -> bool:
         return False
     reference.delete()
     return True
+
+
+def _user_document(user_id: int):
+    client = get_firestore_client()
+    if client is None:
+        raise RuntimeError("Firestore is not enabled.")
+    return client.collection("users").document(str(user_id))
+
+
+def save_user_profile(user_id: int, profile: dict) -> None:
+    _user_document(user_id).set(profile, merge=True)
+
+
+def get_user_profile(user_id: int) -> dict | None:
+    snapshot = _user_document(user_id).get()
+    return snapshot.to_dict() if snapshot.exists else None
+
+
+def get_subscription(user_id: int) -> dict | None:
+    snapshot = _user_document(user_id).collection("private").document("subscription").get()
+    return snapshot.to_dict() if snapshot.exists else None
+
+
+def set_subscription(user_id: int, plan: str, expires_at: str, updated_at: str) -> None:
+    _user_document(user_id).collection("private").document("subscription").set({
+        "plan": plan,
+        "expires_at": expires_at,
+        "updated_at": updated_at,
+    })
+
+
+def get_daily_usage(user_id: int, usage_date: str) -> int:
+    snapshot = _user_document(user_id).collection("daily_usage").document(usage_date).get()
+    return int((snapshot.to_dict() or {}).get("request_count", 0))
+
+
+def reserve_daily_usage(user_id: int, usage_date: str, limit: int) -> int | None:
+    reference = _user_document(user_id).collection("daily_usage").document(usage_date)
+    transaction = get_firestore_client().transaction()
+
+    @firestore.transactional
+    def _reserve(transaction):
+        snapshot = reference.get(transaction=transaction)
+        used = int((snapshot.to_dict() or {}).get("request_count", 0))
+        if used >= limit:
+            return None
+        used += 1
+        transaction.set(reference, {
+            "request_count": used,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }, merge=True)
+        return used
+
+    return _reserve(transaction)
+
+
+def release_daily_usage(user_id: int, usage_date: str) -> None:
+    reference = _user_document(user_id).collection("daily_usage").document(usage_date)
+    transaction = get_firestore_client().transaction()
+
+    @firestore.transactional
+    def _release(transaction):
+        snapshot = reference.get(transaction=transaction)
+        if not snapshot.exists:
+            return
+        used = int((snapshot.to_dict() or {}).get("request_count", 0))
+        if used <= 1:
+            transaction.delete(reference)
+        else:
+            transaction.update(reference, {
+                "request_count": used - 1,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            })
+
+    _release(transaction)
