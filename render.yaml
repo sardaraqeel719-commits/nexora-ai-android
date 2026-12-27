@@ -40,3 +40,7 @@ services:
         value: "2000"
       - key: PREMIUM_ADMIN_KEY
         generateValue: true
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: FIREBASE_USE_FIRESTORE
+        value: "false"
