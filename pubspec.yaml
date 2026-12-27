@@ -17,6 +17,7 @@ dependencies:
   flutter_secure_storage: ^9.2.4
   in_app_purchase: ^3.2.3
   speech_to_text: ^7.4.0
+  flutter_svg: ^2.0.10+1
 
 dev_dependencies:
   flutter_test:
@@ -25,3 +26,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/nexora_logo.svg
