@@ -22,6 +22,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isBusy = false;
   bool _hidePassword = true;
   bool _awaitingVerification = false;
+  bool _canResendVerification = false;
   final _verificationToken = TextEditingController();
   String? _error;
 
@@ -53,7 +54,12 @@ class _AuthScreenState extends State<AuthScreen> {
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+        final message = error.toString().replaceFirst('Exception: ', '');
+        setState(() {
+          _error = message;
+          _canResendVerification = _isLogin &&
+              message.toLowerCase().contains('verify your email');
+        });
       }
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -162,6 +168,38 @@ class _AuthScreenState extends State<AuthScreen> {
                   if (_error != null) ...[
                     const SizedBox(height: 14),
                     Text(_error!, style: const TextStyle(color: Colors.orangeAccent)),
+                  ],
+                  if (_canResendVerification && !_awaitingVerification) ...[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: _isBusy
+                          ? null
+                          : () async {
+                              setState(() {
+                                _isBusy = true;
+                                _error = null;
+                              });
+                              try {
+                                await _auth.resendVerification(_email.text);
+                                if (mounted) {
+                                  setState(() {
+                                    _awaitingVerification = true;
+                                    _canResendVerification = false;
+                                    _error = 'If verification is pending, a new email has been sent. Check your inbox.';
+                                  });
+                                }
+                              } catch (error) {
+                                if (mounted) {
+                                  setState(() => _error = error
+                                      .toString()
+                                      .replaceFirst('Exception: ', ''));
+                                }
+                              } finally {
+                                if (mounted) setState(() => _isBusy = false);
+                              }
+                            },
+                      child: const Text('Resend verification email'),
+                    ),
                   ],
                   const SizedBox(height: 22),
                   SizedBox(
