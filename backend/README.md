@@ -86,7 +86,7 @@ Action tokens are stored as SHA-256 hashes, expire after 30 minutes, and are sin
 - `POST /v1/chat` requires a verified account bearer token.
 - `GET /v1/usage` returns the account's UTC-day request count, remaining allowance, and reset boundary.
 - `DAILY_CHAT_LIMIT` controls the per-account daily request allowance (default 50; accepted configuration range 1–10000).
-- Usage is stored per account and UTC date in SQLite. Reservations are serialized with an immediate transaction to prevent concurrent requests from exceeding the allowance.
+- When Firestore is enabled, usage is stored per account and UTC date in Firestore using a transaction, preventing concurrent requests from exceeding the allowance. Otherwise, local/test mode uses SQLite.
 - The mobile app reads its session token from Android secure storage and sends it in the Authorization header. The OpenAI key is never shipped in the app.
 - Chat responses include `usage_remaining` and `daily_limit`; limit exhaustion returns HTTP 429.
 
@@ -122,10 +122,7 @@ remain server-controlled.
   verified that email. New Firebase users receive an internal account record on
   their first successful session exchange.
 
-For cloud conversation persistence, additionally set `FIREBASE_USE_FIRESTORE=true`.
-The backend stores conversations under
-`users/{internal_user_id}/conversations/{conversation_id}`. The authenticated
-backend derives the user ID; clients cannot choose another user's storage path.
+Set `FIREBASE_USE_FIRESTORE=true` after configuring backend credentials to enable persistent account profiles, subscriptions, daily chat usage, and conversations. Data is scoped beneath `users/{internal_user_id}`: conversations use `conversations/{conversation_id}`, plan entitlements use `private/subscription`, and quota records use `daily_usage/{YYYY-MM-DD}`. The backend restores the same internal user ID by looking up the Firebase UID in the persistent profile collection after an ephemeral SQLite reset.
 
 Keep Firestore Security Rules denying all mobile-client reads and writes. The
 Firebase Admin SDK accesses Firestore on the trusted server and is not governed
