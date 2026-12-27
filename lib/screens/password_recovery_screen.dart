@@ -95,7 +95,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                     ),
                     validator: (value) {
                       final email = value?.trim() ?? '';
-                      if (!RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+                      if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
                           .hasMatch(email)) {
                         return 'Enter a valid email address.';
                       }
