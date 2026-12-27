@@ -74,7 +74,7 @@ DOMAINS: dict[str, dict[str, object]] = {
     },
     "space": {
         "title": "Astronomy and space",
-        "keywords": ["space", "خلاء", "astronomy", "فلکیات", "planet", "سیارہ", "star", "ستارہ", "galaxy", "کہکشاں", "nasa", "ناسا", "universe", "کائنات"],
+        "keywords": ["space", "خلاء", "astronomy", "فلکیات", "planet", "سیارہ", "star", "ستارہ", "galaxy", "galaxies", "کہکشاں", "planets", "nasa", "ناسا", "universe", "کائنات"],
         "guidance": "Separate measured observations, scientific models and speculative hypotheses. Use reputable space agencies and peer-reviewed sources for current missions, discoveries and astronomical data.",
     },
     "languages": {
