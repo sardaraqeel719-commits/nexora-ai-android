@@ -99,6 +99,10 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
             'Free image generation • Up to 768px • Public service limit: one image every 45 seconds per IP.',
             style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4),
           ),
+          const Text(
+            'Your prompt is sent to the image-generation service. Do not include private or sensitive information.',
+            style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4),
+          ),
           if (_imageUrl != null) ...[
             const SizedBox(height: 22),
             ClipRRect(
