@@ -82,7 +82,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final id = _conversationId;
     if (id == null) return;
     final messages = _messages
-        .where((message) => !message.isError)
+        .where((message) => !message.isError && message.text.trim().isNotEmpty)
         .map((message) => <String, String>{
               'role': message.isUser ? 'user' : 'assistant',
               'content': message.text,
