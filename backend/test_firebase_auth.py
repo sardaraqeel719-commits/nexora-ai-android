@@ -100,3 +100,35 @@ def test_firebase_linked_account_cannot_use_legacy_password_login(monkeypatch, t
         )
         assert legacy_login.status_code == 401
         assert "Firebase sign-in" in legacy_login.json()["detail"]
+
+
+
+def test_firebase_user_id_is_stable_across_database_recreation(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setattr(
+        firestore_store,
+        "verify_firebase_id_token",
+        lambda token: {
+            "uid": "stable-firebase-uid",
+            "email": "stable@example.com",
+            "email_verified": True,
+        },
+    )
+
+    ids = []
+    for database_name in ("first.db", "after-restart.db"):
+        monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / database_name))
+        with TestClient(main.app) as client:
+            response = client.post(
+                "/v1/auth/firebase-session",
+                json={"id_token": "f" * 200},
+            )
+            assert response.status_code == 200
+            profile = client.get(
+                "/v1/auth/me",
+                headers={"Authorization": f"Bearer {response.json()['access_token']}"},
+            )
+            assert profile.status_code == 200
+            ids.append(profile.json()["id"])
+
+    assert ids[0] == ids[1]
