@@ -23,7 +23,7 @@ def search_web(query: str, max_results: int = 5) -> list[dict[str, str]]:
     # Try Google's public search backend first, then fall back to metasearch.
     for backend in ("google", "auto"):
         try:
-            raw_results = DDGS(timeout=10).text(
+            raw_results = DDGS(timeout=3).text(
                 safe_query,
                 region="wt-wt",
                 safesearch="moderate",
