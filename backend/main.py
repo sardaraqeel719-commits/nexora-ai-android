@@ -374,7 +374,7 @@ async def chat(
         )
         islamic_context = get_islamic_context(conversation[-1]["content"])
         if islamic_context:
-            instructions += "\\n\\n" + islamic_context
+            instructions += "\n\n" + islamic_context
         if groq_client:
             response = await groq_client.chat.completions.create(
                 model=active_model,
