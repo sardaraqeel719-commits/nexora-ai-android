@@ -217,6 +217,9 @@ class _ChatScreenState extends State<ChatScreen> {
       });
       await _saveMessages();
     } catch (error) {
+      _streamUpdateTimer?.cancel();
+      _streamUpdateTimer = null;
+      _pendingStreamText = null;
       if (!mounted) return;
       setState(() {
         if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError && _messages.last.text.isEmpty) {
