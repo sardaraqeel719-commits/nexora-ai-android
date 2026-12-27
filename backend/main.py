@@ -372,7 +372,11 @@ async def chat(
 
             "Use the conversation history to understand follow-up questions, and follow any explicit language or format request."
         )
-        islamic_context = get_islamic_context(conversation[-1]["content"])
+        latest_user_message = next(
+            (turn["content"] for turn in reversed(conversation) if turn["role"] == "user"),
+            "",
+        )
+        islamic_context = get_islamic_context(latest_user_message)
         if islamic_context:
             instructions += "\n\n" + islamic_context
         if groq_client:
@@ -387,7 +391,7 @@ async def chat(
                 model=active_model,
                 instructions=instructions,
                 input=conversation,
-                max_output_tokens=1200,
+                max_output_tokens=4000,
                 store=False,
             )
             reply = response.output_text.strip()
