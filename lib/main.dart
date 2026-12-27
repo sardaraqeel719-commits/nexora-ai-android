@@ -358,8 +358,6 @@ class _HomeScreenState extends State<HomeScreen> {
             _featureCard('Writing Assistant', Icons.edit_note_rounded, 'Help me write or improve a piece of writing. Ask about the audience and tone if needed.'),
             _featureCard('Web Search & Deep Research', Icons.travel_explore_rounded, 'Research a topic using public web sources and prepare a cited report.'),
             _featureCard('AI Image Generator', Icons.image_outlined, 'Create an image from a detailed text description.'),
-            _featureCard('Web Search & Deep Research', Icons.travel_explore_rounded, 'Research a topic using public web sources and prepare a cited report.'),
-            _featureCard('AI Image Generator', Icons.image_outlined, 'Create an image from a detailed text description.'),
             _featureCard('Study Assistant', Icons.school_outlined, 'Teach me a topic step by step, use clear examples, and check my understanding.'),
             _featureCard('Coding Assistant', Icons.code_rounded, 'Help me solve a programming problem. Explain the solution and provide correct code.'),
             _featureCard('Math Solver', Icons.calculate_outlined, 'Solve my math problem step by step and explain the reasoning clearly.'),
