@@ -67,6 +67,25 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+
+  Future<void> _signInWithGoogle() async {
+    if (_isBusy) return;
+    setState(() {
+      _isBusy = true;
+      _error = null;
+    });
+    try {
+      await _auth.signInWithGoogle();
+      if (mounted) widget.onAuthenticated();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -206,6 +225,21 @@ class _AuthScreenState extends State<AuthScreen> {
                               : (_isLogin ? 'Sign In' : 'Create Account')),
                     ),
                   ),
+                  if (!_awaitingVerification) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 52,
+                      child: OutlinedButton.icon(
+                        onPressed: _isBusy ? null : _signInWithGoogle,
+                        icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
+                        label: const Text('Continue with Google'),
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   if (_awaitingVerification)
                     TextButton(
