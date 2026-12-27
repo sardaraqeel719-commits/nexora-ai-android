@@ -309,6 +309,16 @@ def get_current_user(
         row = connection.execute(
             "SELECT id, email, is_verified, token_version FROM users WHERE id = ?", (user_id,)
         ).fetchone()
+    if row is None and firestore_store.firestore_enabled():
+        try:
+            profile = firestore_store.get_user_profile(user_id)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Account storage is temporarily unavailable.")
+        if profile and profile.get("is_verified") is True:
+            stored_version = int(profile.get("token_version", 0))
+            if token_version != stored_version:
+                raise HTTPException(status_code=401, detail="Your session has expired. Please sign in again.")
+            return UserResponse(id=user_id, email=profile["email"])
     if row is None:
         raise HTTPException(status_code=401, detail="Account not found.")
     if not row["is_verified"]:
@@ -323,7 +333,6 @@ class FirebaseSessionRequest(BaseModel):
     id_token: str = Field(min_length=100, max_length=10000)
 
 
-@router.post("/firebase-session", response_model=TokenResponse)
 def _stable_firebase_user_id(uid: str) -> int:
     # Stable across restarts so Firestore conversation paths do not change when
     # a free host's ephemeral SQLite database is recreated.
@@ -331,6 +340,7 @@ def _stable_firebase_user_id(uid: str) -> int:
     return (int.from_bytes(digest[:7], "big") & ((1 << 52) - 1)) or 1
 
 
+@router.post("/firebase-session", response_model=TokenResponse)
 def firebase_session(payload: FirebaseSessionRequest, request: Request):
     """Exchange a verified Firebase ID token for the API's short-lived session."""
     _enforce_rate_limit("firebase_session", request, 30, 900)
@@ -381,6 +391,18 @@ def firebase_session(payload: FirebaseSessionRequest, request: Request):
 
         user_id = row["id"]
         connection.execute("UPDATE users SET is_verified = 1 WHERE id = ?", (user_id,))
+    if firestore_store.firestore_enabled():
+        try:
+            firestore_store.save_user_profile(user_id, {
+                "firebase_uid": uid,
+                "email": normalized_email,
+                "is_verified": True,
+                "token_version": 0,
+                "created_at": now,
+                "updated_at": now,
+            })
+        except Exception:
+            raise HTTPException(status_code=503, detail="Account storage is temporarily unavailable.")
     return _create_token(user_id)
 
 
