@@ -190,8 +190,10 @@ class _ChatScreenState extends State<ChatScreen> {
             _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
           });
         },
-        listenFor: const Duration(seconds: 30),
-        pauseFor: const Duration(seconds: 3),
+        listenOptions: stt.SpeechListenOptions(
+          listenFor: const Duration(seconds: 30),
+          pauseFor: const Duration(seconds: 3),
+        ),
       );
       if (mounted) setState(() => _isListening = true);
     } catch (_) {
