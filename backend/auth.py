@@ -324,6 +324,13 @@ class FirebaseSessionRequest(BaseModel):
 
 
 @router.post("/firebase-session", response_model=TokenResponse)
+def _stable_firebase_user_id(uid: str) -> int:
+    # Stable across restarts so Firestore conversation paths do not change when
+    # a free host's ephemeral SQLite database is recreated.
+    digest = hashlib.sha256(f"nexora-firebase:{uid}".encode("utf-8")).digest()
+    return (int.from_bytes(digest[:7], "big") & ((1 << 52) - 1)) or 1
+
+
 def firebase_session(payload: FirebaseSessionRequest, request: Request):
     """Exchange a verified Firebase ID token for the API's short-lived session."""
     _enforce_rate_limit("firebase_session", request, 30, 900)
@@ -357,12 +364,15 @@ def firebase_session(payload: FirebaseSessionRequest, request: Request):
                     (uid, row["id"]),
                 )
             else:
-                cursor = connection.execute(
-                    "INSERT INTO users (email, password_hash, created_at, is_verified, firebase_uid) "
-                    "VALUES (?, ?, ?, 1, ?)",
-                    (normalized_email, password_hash.hash(secrets.token_urlsafe(48)), now, uid),
-                )
-                user_id = cursor.lastrowid
+                user_id = _stable_firebase_user_id(uid)
+                try:
+                    connection.execute(
+                        "INSERT INTO users (id, email, password_hash, created_at, is_verified, firebase_uid) "
+                        "VALUES (?, ?, ?, ?, 1, ?)",
+                        (user_id, normalized_email, password_hash.hash(secrets.token_urlsafe(48)), now, uid),
+                    )
+                except sqlite3.IntegrityError:
+                    raise HTTPException(status_code=409, detail="Unable to create this account safely. Please contact support.")
                 row = connection.execute(
                     "SELECT id, email FROM users WHERE id = ?", (user_id,)
                 ).fetchone()
