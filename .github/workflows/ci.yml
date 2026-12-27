@@ -89,6 +89,20 @@ jobs:
             -keystore "$HOME/.android/debug.keystore" \
             -storepass android \
             -alias androiddebugkey | grep -E "SHA1:|SHA256:"
+      - name: Validate Firebase Android OAuth signing configuration
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("android/app/google-services.json").read_text())
+          clients = config["client"]
+          assert any(c["client_info"]["android_client_info"]["package_name"] == "com.nexoraai.app" for c in clients)
+          oauth = [o for c in clients for o in c.get("oauth_client", [])]
+          assert any(o.get("client_type") == 1 and o.get("android_info", {}).get("certificate_hash") == "fd80ff32e75d882d716efc593b3e087b3de53a3e" for o in oauth)
+          assert any(o.get("client_type") == 3 for o in oauth)
+          print("Firebase OAuth configuration validated for com.nexoraai.app and Build 303 signing certificate.")
+          PY
       - name: Install Flutter dependencies
         run: flutter pub get
       - name: Analyze Dart code
