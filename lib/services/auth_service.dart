@@ -66,7 +66,10 @@ class AuthService {
     try {
       var user = _firebaseAuth.currentUser;
       if (user == null) {
-        throw Exception('Please create your account again to resend verification.');
+        throw Exception('Please sign in again to resend verification.');
+      }
+      if (user.email?.toLowerCase() != email.trim().toLowerCase()) {
+        throw Exception('The signed-in email does not match this account.');
       }
       await user.sendEmailVerification();
     } on FirebaseAuthException catch (error) {
@@ -82,9 +85,6 @@ class AuthService {
     }
   }
 
-  Future<void> resetPassword(String token, String newPassword) async {
-    throw Exception('Use the secure password-reset link sent to your email.');
-  }
 
   Future<Map<String, dynamic>> _exchangeFirebaseSession() async {
     if (_baseUrl.isEmpty) {
