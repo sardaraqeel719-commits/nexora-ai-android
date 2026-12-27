@@ -70,7 +70,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "APK build attempt $attempt of 3"
-            if flutter build apk --debug; then
+            if flutter build apk --debug --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -110,7 +110,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "App bundle build attempt $attempt of 3"
-            if flutter build appbundle --debug; then
+            if flutter build appbundle --debug --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
