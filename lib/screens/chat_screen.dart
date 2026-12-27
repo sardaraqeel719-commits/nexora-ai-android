@@ -189,8 +189,14 @@ class _ChatScreenState extends State<ChatScreen> {
         final lastUserIndex = requestMessages.lastIndexWhere((item) => item['role'] == 'user');
         if (lastUserIndex >= 0) {
           final currentPrompt = requestMessages[lastUserIndex]['content'] ?? '';
+          final contextHeader = '\n\nPDF context ($_documentName):\n';
+          final availableContext = 8000 - currentPrompt.length - contextHeader.length;
+          if (availableContext <= 0) {
+            throw Exception('Please shorten your question so the PDF context can be included.');
+          }
           requestMessages[lastUserIndex]['content'] =
-              '$currentPrompt\n\nPDF context ($_documentName):\n$documentContext';
+              '$currentPrompt$contextHeader'
+              '${documentContext.substring(0, documentContext.length > availableContext ? availableContext : documentContext.length)}';
         }
       }
       final result = await _service.sendMessagesStreaming(requestMessages, (partialText) {
