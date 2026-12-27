@@ -63,8 +63,6 @@ jobs:
         run: flutter analyze --no-fatal-infos
       - name: Run Flutter tests
         run: flutter test
-      - name: Build Android debug app bundle
-        run: flutter build appbundle --debug
       - name: Build Android debug APK
         run: flutter build apk --debug
       - name: Validate Android APK package and archive
@@ -84,6 +82,9 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Build Android debug app bundle
+        run: flutter build appbundle --debug
       - name: Upload Android debug app bundle
         uses: actions/upload-artifact@v4
         with:
