@@ -23,14 +23,12 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _hidePassword = true;
   bool _awaitingVerification = false;
   bool _canResendVerification = false;
-  final _verificationToken = TextEditingController();
   String? _error;
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
-    _verificationToken.dispose();
     _auth.close();
     super.dispose();
   }
@@ -43,7 +41,7 @@ class _AuthScreenState extends State<AuthScreen> {
     });
     try {
       if (_awaitingVerification) {
-        await _auth.verifyEmail(_verificationToken.text);
+        await _auth.verifyEmail();
         if (mounted) widget.onAuthenticated();
       } else if (_isLogin) {
         await _auth.login(_email.text, _password.text);
@@ -113,7 +111,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   const SizedBox(height: 8),
                   Text(
                     _awaitingVerification
-                        ? 'We sent a one-time verification token to your email. Enter it below.'
+                        ? 'We sent a verification link to your email. Open that link, return here, and tap the button below.'
                         : (_isLogin ? 'Sign in to continue to your AI workspace.' : 'Join NEXORA AI and keep your workspace close.'),
                     style: const TextStyle(color: Colors.white70),
                   ),
@@ -157,14 +155,6 @@ class _AuthScreenState extends State<AuthScreen> {
                           },
                         ),
                         ],
-                        if (_awaitingVerification)
-                          TextFormField(
-                            controller: _verificationToken,
-                            decoration: _decoration('Email verification token', Icons.verified_user_outlined),
-                            validator: (value) => (value?.trim().length ?? 0) < 32
-                                ? 'Enter the token from your email.'
-                                : null,
-                          ),
                       ],
                     ),
                   ),
@@ -188,7 +178,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   setState(() {
                                     _awaitingVerification = true;
                                     _canResendVerification = false;
-                                    _error = 'If verification is pending, a new email has been sent. Check your inbox.';
+                                    _error = 'A verification email has been sent. Check your inbox.';
                                   });
                                 }
                               } catch (error) {
@@ -224,7 +214,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           : () async {
                               try {
                                 await _auth.resendVerification(_email.text);
-                                if (mounted) setState(() => _error = 'If verification is pending, a new email has been sent.');
+                                if (mounted) setState(() => _error = 'A verification email has been sent. Check your inbox.');
                               } catch (error) {
                                 if (mounted) setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
                               }
