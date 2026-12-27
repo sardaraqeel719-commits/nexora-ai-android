@@ -67,6 +67,16 @@ jobs:
         run: flutter build appbundle --debug
       - name: Build Android debug APK
         run: flutter build apk --debug
+      - name: Validate Android APK package and archive
+        shell: bash
+        run: |
+          APK="build/app/outputs/flutter-apk/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" | tee /tmp/nexora-apk-badging.txt
+          grep -F "package: name='com.nexoraai.app'" /tmp/nexora-apk-badging.txt
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
