@@ -33,6 +33,6 @@ void main() {
       find.text('Live AI chat is not connected in preview mode. Sign in after the backend is configured.'),
       findsOneWidget,
     );
-    expect(find.byType(SelectableText), findsNothing);
+    expect(find.text('Start a conversation'), findsOneWidget);
   });
 }
