@@ -12,7 +12,8 @@ android {
 
     defaultConfig {
         applicationId = "com.nexoraai.app"
-        minSdk = flutter.minSdkVersion
+        // Android 7.0 (Nougat) is the minimum supported Android version.
+        minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
