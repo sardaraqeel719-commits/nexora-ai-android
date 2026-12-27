@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -44,7 +46,9 @@ class AuthService {
       if (_firebaseAuth.currentUser?.emailVerified != true) {
         throw Exception('Please verify your email before signing in. Check your inbox.');
       }
-      return await _exchangeFirebaseSession();
+      final session = await _exchangeFirebaseSession();
+      await _registerDeviceToken();
+      return session;
     } on FirebaseAuthException catch (error) {
       throw Exception(_friendlyAuthError(error));
     }
@@ -60,6 +64,7 @@ class AuthService {
       throw Exception('Email is not verified yet. Open the verification link in your inbox first.');
     }
     await _exchangeFirebaseSession();
+    await _registerDeviceToken();
   }
 
   Future<void> resendVerification(String email) async {
@@ -114,6 +119,80 @@ class AuthService {
     return data;
   }
 
+
+  Future<Map<String, dynamic>> signInWithGoogle() async {
+    try {
+      final googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        throw Exception('Google sign-in was cancelled.');
+      }
+      final googleAuth = await googleUser.authentication;
+      if (googleAuth.idToken == null || googleAuth.idToken!.isEmpty) {
+        throw Exception('Google did not provide a valid sign-in token.');
+      }
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      await _firebaseAuth.signInWithCredential(credential);
+      final session = await _exchangeFirebaseSession();
+      await _registerDeviceToken();
+      return session;
+    } on FirebaseAuthException catch (error) {
+      throw Exception(_friendlyAuthError(error));
+    }
+  }
+
+  Future<void> _registerDeviceToken() async {
+    if (_baseUrl.isEmpty) return;
+    try {
+      await FirebaseMessaging.instance.requestPermission();
+      final deviceToken = await FirebaseMessaging.instance.getToken();
+      final accessToken = await _storage.read(key: _tokenKey);
+      if (deviceToken == null || accessToken == null || accessToken.isEmpty) return;
+      await _client.post(
+        Uri.parse('$_baseUrl/v1/devices/token'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $accessToken',
+        },
+        body: jsonEncode({'token': deviceToken}),
+      ).timeout(const Duration(seconds: 20));
+    } catch (_) {
+      // Push notifications are optional; authentication must still succeed.
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getAdminUsers() async {
+    final token = await _storage.read(key: _tokenKey);
+    if (token == null || token.isEmpty) throw Exception('Please sign in again.');
+    final response = await _client.get(
+      Uri.parse('$_baseUrl/v1/admin/users'),
+      headers: {'Authorization': 'Bearer $token'},
+    ).timeout(const Duration(seconds: 20));
+    final data = _decode(response);
+    final users = data['users'];
+    if (users is! List) return [];
+    return users.whereType<Map<String, dynamic>>().toList();
+  }
+
+  Future<Map<String, dynamic>> sendAdminNotification({
+    required String title,
+    required String body,
+  }) async {
+    final token = await _storage.read(key: _tokenKey);
+    if (token == null || token.isEmpty) throw Exception('Please sign in again.');
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/v1/admin/notifications'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'title': title, 'body': body}),
+    ).timeout(const Duration(seconds: 30));
+    return _decode(response);
+  }
+
   Future<Map<String, dynamic>> getSubscription() async {
     if (_baseUrl.isEmpty) throw Exception('Account server is not configured yet.');
     final token = await _storage.read(key: _tokenKey);
@@ -154,6 +233,7 @@ class AuthService {
 
   Future<void> signOut() async {
     await _storage.delete(key: _tokenKey);
+    await GoogleSignIn().signOut();
     await _firebaseAuth.signOut();
   }
 
