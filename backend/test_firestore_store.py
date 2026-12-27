@@ -19,11 +19,13 @@ def test_firestore_can_be_enabled_explicitly(monkeypatch, value):
 
 def test_firestore_credentials_json_must_be_valid(monkeypatch):
     firestore_store.get_firestore_client.cache_clear()
+    firestore_store.get_firebase_app.cache_clear()
     monkeypatch.setenv("FIREBASE_USE_FIRESTORE", "true")
     monkeypatch.setenv("FIREBASE_SERVICE_ACCOUNT_JSON", "{not-json")
     with pytest.raises(RuntimeError, match="valid JSON"):
         firestore_store.get_firestore_client()
     firestore_store.get_firestore_client.cache_clear()
+    firestore_store.get_firebase_app.cache_clear()
 
 
 def test_conversation_collection_is_scoped_to_authenticated_user(monkeypatch):
