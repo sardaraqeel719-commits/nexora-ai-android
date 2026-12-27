@@ -16,6 +16,7 @@ from auth import UserResponse, _connect, get_current_user, router as auth_router
 from conversations import router as conversations_router
 import firestore_store
 from islamic_knowledge import get_islamic_context
+from global_knowledge import get_domain_context
 from web_search import search_web
 
 logger = logging.getLogger(__name__)
@@ -412,6 +413,9 @@ async def chat(
             (turn["content"] for turn in reversed(conversation) if turn["role"] == "user"),
             "",
         )
+        domain_context = get_domain_context(latest_user_message)
+        if domain_context:
+            instructions += "\n\n" + domain_context
         islamic_context = get_islamic_context(latest_user_message)
         if islamic_context:
             instructions += "\n\n" + islamic_context
