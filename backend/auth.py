@@ -409,6 +409,7 @@ def firebase_session(payload: FirebaseSessionRequest, request: Request):
             firestore_store.save_user_profile(user_id, {
                 "firebase_uid": uid,
                 "email": normalized_email,
+                "display_name": str(decoded.get("name") or "").strip(),
                 "is_verified": True,
                 "token_version": 0,
                 "created_at": now,
