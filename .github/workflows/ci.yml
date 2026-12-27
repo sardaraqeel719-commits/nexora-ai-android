@@ -55,6 +55,7 @@ jobs:
           cp /tmp/nexora-wrapper/android/gradlew.bat android/gradlew.bat
           cp /tmp/nexora-wrapper/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
           cp /tmp/nexora-wrapper/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.13-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
           chmod +x android/gradlew
           grep -q 'applicationId = "com.nexoraai.app"' android/app/build.gradle.kts
       - name: Cache Gradle dependencies
