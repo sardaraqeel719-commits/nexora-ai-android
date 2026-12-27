@@ -83,7 +83,79 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                     ),
                     validator: (value) {
                       final email = value?.trim() ?? '';
-                      if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+).hasMatch(email)) {
+                      if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+) {
+                        return 'Enter a valid email address.';
+                      }
+                      return null;
+                    },
+                  ),
+                  if (_message != null) ...[
+                    const SizedBox(height: 16),
+                    Text(_message!, style: const TextStyle(color: Color(0xFF9CB0FF))),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 16),
+                    Text(_error!, style: const TextStyle(color: Colors.orangeAccent)),
+                  ],
+                  const SizedBox(height: 24),
+                  if (!_sent)
+                    FilledButton(
+                      onPressed: _busy ? null : _requestReset,
+                      child: _busy
+                          ? const CircularProgressIndicator()
+                          : const Text('Send Reset Link'),
+                    )
+                  else
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Back to Sign In'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+).hasMatch(email)) {
+                        return 'Enter a valid email address.';
+                      }
+                      return null;
+                    },
+                  ),
+                  if (_message != null) ...[
+                    const SizedBox(height: 16),
+                    Text(_message!, style: const TextStyle(color: Color(0xFF9CB0FF))),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 16),
+                    Text(_error!, style: const TextStyle(color: Colors.orangeAccent)),
+                  ],
+                  const SizedBox(height: 24),
+                  if (!_sent)
+                    FilledButton(
+                      onPressed: _busy ? null : _requestReset,
+                      child: _busy
+                          ? const CircularProgressIndicator()
+                          : const Text('Send Reset Link'),
+                    )
+                  else
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Back to Sign In'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+).hasMatch(email)) {
                         return 'Enter a valid email address.';
                       }
                       return null;
