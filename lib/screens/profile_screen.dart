@@ -244,14 +244,14 @@ class AboutAppScreen extends StatelessWidget {
       _DocHeading('Intelligence Without Limits.'),
       _DocParagraph('NEXORA AI is an AI-powered assistant designed to help with everyday questions, learning, writing, translation, coding, brainstorming and productivity tasks in one place.'),
       _DocHeading('Who created NEXORA AI'),
-      _DocParagraph('NEXORA AI was created and developed by Kinetics Digital Pvt. Ltd.. If you ask the assistant who made it, it will identify Kinetics Digital Pvt. Ltd. as its creator.'),
+      _DocParagraph('NEXORA AI was created and developed by Kinetics Digital Pvt. Ltd. If you ask the assistant who made it, it will identify Kinetics Digital Pvt. Ltd. as its creator.'),
       _DocHeading('What it can help with'),
       _DocParagraph('Ask questions, understand topics, draft and improve text, translate languages, explore ideas, and get help with study and coding. Available features depend on your account, device, internet connection and service availability.'),
       _DocHeading('AI can make mistakes'),
       _DocParagraph('Artificial intelligence can produce inaccurate, incomplete, outdated or misleading answers and may misunderstand a request. Verify important facts using reliable sources. Do not rely on NEXORA AI as the only source for medical, legal, financial, safety or other high-impact decisions.'),
       _DocHeading('Our commitment'),
       _DocParagraph('We aim to make the experience useful, respectful and transparent. We continue improving the app, but cannot guarantee every answer or feature will always be available or error-free.'),
-      _DocParagraph('Developed by Kinetics Digital Pvt. Ltd..'),
+      _DocParagraph('Developed by Kinetics Digital Pvt. Ltd.'),
     ],
   );
 }
