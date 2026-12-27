@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -37,6 +38,9 @@ class _ChatScreenState extends State<ChatScreen> {
   String _voicePrefix = '';
   bool _isLoading = true;
   String? _usageLabel;
+  String? _documentName;
+  String? _documentContext;
+  bool _isUploadingDocument = false;
 
   @override
   void initState() {
@@ -101,6 +105,48 @@ class _ChatScreenState extends State<ChatScreen> {
     widget.onConversationChanged?.call(null);
   }
 
+  Future<void> _pickPdf() async {
+    if (_isSending || _isUploadingDocument) return;
+    try {
+      final selection = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+        withData: true,
+      );
+      if (selection == null || selection.files.isEmpty) return;
+      final file = selection.files.single;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception('Could not read the selected PDF file.');
+      }
+      if (bytes.length > 10 * 1024 * 1024) {
+        throw Exception('PDF size must not exceed 10 MB.');
+      }
+      setState(() => _isUploadingDocument = true);
+      final extracted = await _service.extractPdf(file.name, bytes);
+      final text = extracted['text'] as String? ?? '';
+      if (text.trim().isEmpty) {
+        throw Exception('No selectable text was found. Scanned PDFs need OCR, which is not available yet.');
+      }
+      if (!mounted) return;
+      setState(() {
+        _documentName = extracted['filename'] as String? ?? file.name;
+        _documentContext = text.length > 6000 ? text.substring(0, 6000) : text;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PDF is ready. Ask a question about its contents.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingDocument = false);
+    }
+  }
+
   Future<void> _sendMessage() async {
     final prompt = _controller.text.trim();
     if (prompt.isEmpty || _isSending || _isLoading) return;
@@ -138,6 +184,15 @@ class _ChatScreenState extends State<ChatScreen> {
                 'content': message.text,
               })
           .toList(growable: false);
+      final documentContext = _documentContext;
+      if (documentContext != null && requestMessages.isNotEmpty) {
+        final lastUserIndex = requestMessages.lastIndexWhere((item) => item['role'] == 'user');
+        if (lastUserIndex >= 0) {
+          final currentPrompt = requestMessages[lastUserIndex]['content'] ?? '';
+          requestMessages[lastUserIndex]['content'] =
+              '$currentPrompt\n\nPDF context ($_documentName):\n$documentContext';
+        }
+      }
       final result = await _service.sendMessagesStreaming(requestMessages, (partialText) {
         if (!mounted) return;
         setState(() {
@@ -396,10 +451,43 @@ class _ChatScreenState extends State<ChatScreen> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: TextField(
+                if (_documentName != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.picture_as_pdf, size: 17, color: Color(0xFF9CB0FF)),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(_documentName!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: 'Remove PDF',
+                          onPressed: _isSending ? null : () => setState(() {
+                            _documentName = null;
+                            _documentContext = null;
+                          }),
+                          icon: const Icon(Icons.close, size: 17),
+                        ),
+                      ],
+                    ),
+                  ),
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: _isSending || _isUploadingDocument ? null : _pickPdf,
+                      tooltip: 'Attach PDF',
+                      icon: _isUploadingDocument
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.attach_file_rounded),
+                    ),
+                    Expanded(
+                      child: TextField(
                     controller: _controller,
                     minLines: 1,
                     maxLines: 4,
@@ -429,6 +517,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   onPressed: _isSending || _isLoading ? null : _sendMessage,
                   icon: const Icon(Icons.send_rounded),
                   tooltip: 'Send message',
+                ),
+                  ],
                 ),
               ],
             ),
