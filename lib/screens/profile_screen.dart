@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../services/auth_service.dart';
 import 'premium_screen.dart';
@@ -109,6 +110,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _inviteFriend() async {
+    const downloadUrl = 'https://github.com/sardaraqeel719-commits/nexora-ai-android/releases/latest';
+    await Share.share(
+      'Try NEXORA AI — Intelligence Without Limits. Download the app here: $downloadUrl',
+      subject: 'NEXORA AI app',
+    );
+  }
+
   Future<void> _signOut() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -190,6 +199,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 _section('NEXORA AI'),
                 _item(Icons.info_outline, 'About App', 'What NEXORA AI can do',
                     () => _open(const AboutAppScreen())),
+                _item(Icons.group_add_outlined, 'Invite Friend', 'Share the NEXORA AI download link',
+                    _inviteFriend),
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
                   child: Center(child: Text('Developed by Kinetics Digital Pvt. Ltd.',
