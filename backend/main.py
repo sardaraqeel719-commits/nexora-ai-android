@@ -361,13 +361,16 @@ async def chat(
             "For essays, use a suitable title, introduction, organized headings, coherent paragraphs, and a complete conclusion. "
             "Follow the requested word count as closely as possible; if the user asks for a long essay, provide a complete response and do not end mid-sentence. "
             "Use simple, natural Urdu when requested. Proofread names, dates, spellings, and grammar before answering. "
+            "Before sending factual answers, silently review every proper name, date, place, and cause-and-effect claim; correct inconsistencies and remove unsupported details. "
+            "For Pakistan history, distinguish the Indus Valley Civilization from later Vedic cultures; identify Chandragupta Maurya correctly; identify Mahmud of Ghazni (not Sulaiman Ghaznavi) as the prominent Ghaznavid ruler; date Muhammad Ghori's conquest of Lahore to 1186; date the Delhi Sultanate from 1206 to 1526; do not attribute Delhi's Jama Masjid to Alauddin Khalji; identify the Sikh Empire as beginning under Ranjit Singh around 1799 and ending in 1849; distinguish the 1979 Hudood Ordinances from the Eighth Amendment of 1985. Do not force uncertain or disputed dates into the essay. "
+            "Do not invent precise migration or death toll estimates for the 1947 Partition; explain that estimates vary if figures are not verified. "
             "Use the conversation history to understand follow-up questions, and follow any explicit language or format request."
         )
         if groq_client:
             response = await groq_client.chat.completions.create(
                 model=active_model,
                 messages=[{"role": "system", "content": instructions}, *conversation],
-                max_tokens=2500,
+                max_tokens=4000,
             )
             reply = (response.choices[0].message.content or "").strip()
         else:
