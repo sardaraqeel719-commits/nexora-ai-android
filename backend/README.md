@@ -62,9 +62,9 @@ Set a unique `AUTH_SECRET_KEY` (at least 32 characters) and a persistent `AUTH_D
 This is an initial account API foundation, not a complete production identity system. Add login rate limiting, refresh-token rotation, account deletion, backups, and security monitoring before public launch. The Flutter app stores chats locally for offline access and synchronizes them with these endpoints when a valid session and server connection are available.
 
 
-## Email verification and password recovery
+## Legacy API email verification and password recovery
 
-Configure SMTP before enabling account registration:
+The Android app now uses Firebase Authentication email verification and password-reset links; SMTP is not required for those Firebase flows. The following SMTP configuration applies only if the legacy backend registration/reset endpoints are intentionally used:
 
 - `SMTP_HOST`, `SMTP_PORT` (587 for STARTTLS or 465 for TLS)
 - `SMTP_USERNAME`, `SMTP_PASSWORD`
