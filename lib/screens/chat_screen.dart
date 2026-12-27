@@ -34,6 +34,7 @@ class _ChatScreenState extends State<ChatScreen> {
   late String? _conversationId = widget.conversationId;
   bool _isSending = false;
   bool _isListening = false;
+  String _voicePrefix = '';
   bool _isLoading = true;
   String? _usageLabel;
 
@@ -181,13 +182,19 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     try {
+      // Keep any text already in the composer and preserve the recognized draft
+      // when Android's speech service ends a recognition session automatically.
+      _voicePrefix = _controller.text.trim();
       final available = await _speech.initialize(
         onStatus: (status) {
           if ((status == 'done' || status == 'notListening') && mounted) {
+            // Recognition may stop after a pause or an OS timeout. Never clear
+            // the draft; the user can review it and press Send manually.
             setState(() => _isListening = false);
           }
         },
         onError: (_) {
+          // Keep all recognized words in the message field after an error.
           if (mounted) setState(() => _isListening = false);
         },
       );
@@ -203,13 +210,18 @@ class _ChatScreenState extends State<ChatScreen> {
         onResult: (result) {
           if (!mounted) return;
           setState(() {
-            _controller.text = result.recognizedWords;
+            final recognized = result.recognizedWords.trim();
+            _controller.text = [
+              if (_voicePrefix.isNotEmpty) _voicePrefix,
+              if (recognized.isNotEmpty) recognized,
+            ].join(' ');
             _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
           });
         },
         listenOptions: stt.SpeechListenOptions(
-          listenFor: const Duration(seconds: 30),
-          pauseFor: const Duration(seconds: 3),
+          // Give the user plenty of time; sending always remains a separate action.
+          listenFor: const Duration(minutes: 5),
+          pauseFor: const Duration(seconds: 30),
         ),
       );
       if (mounted) setState(() => _isListening = true);
