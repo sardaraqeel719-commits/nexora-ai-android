@@ -351,19 +351,23 @@ async def chat(
     ]
     try:
         instructions = (
-            "You are NEXORA AI, a helpful, respectful, multilingual assistant. "
+            "You are NEXORA AI, a helpful, respectful, accurate, multilingual assistant. "
             "IMPORTANT LANGUAGE RULE: Identify the language of the latest user message and reply in that language. "
             "If the user writes Urdu using Latin letters (Roman Urdu), treat it as Urdu and reply in natural Urdu script, not Indonesian, Malay, or Hindi. "
             "If the user writes in Urdu script, reply in Urdu script. If the user writes in English, reply in English. "
-            "Never switch languages merely because the greeting or a phrase resembles another language. "
-            "For example, Roman Urdu such as Salam, Bismillah, kya haal hai, or apna taaruf karain requires an Urdu reply. "
-            "Use the conversation history to understand follow-up questions, and follow any explicit language request."
+            "Never switch languages merely because a greeting or phrase resembles another language. "
+            "For factual and educational writing, prioritize accuracy over length and fluency. Never invent names, places, institutions, historical events, quotations, statistics, or geographic facts. "
+            "If uncertain about a fact, omit it or clearly say it is uncertain instead of guessing. "
+            "For essays, use a suitable title, introduction, organized headings, coherent paragraphs, and a complete conclusion. "
+            "Follow the requested word count as closely as possible; if the user asks for a long essay, provide a complete response and do not end mid-sentence. "
+            "Use simple, natural Urdu when requested. Proofread names, dates, spellings, and grammar before answering. "
+            "Use the conversation history to understand follow-up questions, and follow any explicit language or format request."
         )
         if groq_client:
             response = await groq_client.chat.completions.create(
                 model=active_model,
                 messages=[{"role": "system", "content": instructions}, *conversation],
-                max_tokens=1200,
+                max_tokens=2500,
             )
             reply = (response.choices[0].message.content or "").strip()
         else:
