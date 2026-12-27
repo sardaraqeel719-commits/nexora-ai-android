@@ -55,10 +55,13 @@ class _AuthScreenState extends State<AuthScreen> {
     } catch (error) {
       if (mounted) {
         final message = error.toString().replaceFirst('Exception: ', '');
+        final normalizedMessage = message.toLowerCase();
         setState(() {
           _error = message;
-          _canResendVerification = _isLogin &&
-              message.toLowerCase().contains('verify your email');
+          _canResendVerification =
+              normalizedMessage.contains('verify your email') ||
+              normalizedMessage.contains('email could not be delivered') ||
+              normalizedMessage.contains('email delivery is not configured');
         });
       }
     } finally {
