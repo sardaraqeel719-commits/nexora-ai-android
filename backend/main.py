@@ -387,7 +387,7 @@ async def chat(
             )
             reply = (response.choices[0].message.content or "").strip()
         else:
-            response = await openai_client.responses.create(
+            response = await client.responses.create(
                 model=active_model,
                 instructions=instructions,
                 input=conversation,
