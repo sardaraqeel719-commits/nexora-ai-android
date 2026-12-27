@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
-import 'password_recovery_screen.dart';
+import 'password_recovery_screen.dart' show PasswordRecoveryScreen;
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.onAuthenticated, this.onPreview});
