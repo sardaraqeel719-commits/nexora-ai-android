@@ -229,23 +229,25 @@ async def subscription(user: UserResponse = Depends(get_current_user)):
     plan, expires_at = _current_plan(user.id)
     limit = _plan_limit(plan)
     today = datetime.now(timezone.utc).date().isoformat()
-    with _connect() as connection:
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS chat_usage (
-                user_id INTEGER NOT NULL,
-                usage_date TEXT NOT NULL,
-                request_count INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (user_id, usage_date),
-                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    if firestore_store.firestore_enabled():
+        try:
+            used = firestore_store.get_daily_usage(user.id, today)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Account usage storage is temporarily unavailable.")
+    else:
+        with _connect() as connection:
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS chat_usage (
+                    user_id INTEGER NOT NULL, usage_date TEXT NOT NULL,
+                    request_count INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (user_id, usage_date),
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE)"""
             )
-            """
-        )
-        row = connection.execute(
-            "SELECT request_count FROM chat_usage WHERE user_id = ? AND usage_date = ?",
-            (user.id, today),
-        ).fetchone()
-    used = row["request_count"] if row else 0
+            row = connection.execute(
+                "SELECT request_count FROM chat_usage WHERE user_id = ? AND usage_date = ?",
+                (user.id, today),
+            ).fetchone()
+        used = row["request_count"] if row else 0
     return {
         "plan": plan, "plan_name": PLAN_CATALOG[plan]["name"],
         "status": "active" if plan != "free" else "free",
@@ -265,15 +267,26 @@ async def grant_subscription(
         raise HTTPException(status_code=401, detail="Not authorized.")
     now = datetime.now(timezone.utc)
     expires = now + timedelta(days=payload.days)
-    with _connect() as connection:
-        if connection.execute("SELECT id FROM users WHERE id = ?", (payload.user_id,)).fetchone() is None:
-            raise HTTPException(status_code=404, detail="Account not found.")
-        connection.execute(
-            "INSERT INTO user_subscriptions (user_id, plan, expires_at, updated_at) "
-            "VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET "
-            "plan=excluded.plan, expires_at=excluded.expires_at, updated_at=excluded.updated_at",
-            (payload.user_id, payload.plan, expires.isoformat(), now.isoformat()),
-        )
+    if firestore_store.firestore_enabled():
+        try:
+            profile = firestore_store.get_user_profile(payload.user_id)
+            if profile is None:
+                raise HTTPException(status_code=404, detail="Account not found.")
+            firestore_store.set_subscription(payload.user_id, payload.plan, expires.isoformat(), now.isoformat())
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=503, detail="Account storage is temporarily unavailable.")
+    else:
+        with _connect() as connection:
+            if connection.execute("SELECT id FROM users WHERE id = ?", (payload.user_id,)).fetchone() is None:
+                raise HTTPException(status_code=404, detail="Account not found.")
+            connection.execute(
+                "INSERT INTO user_subscriptions (user_id, plan, expires_at, updated_at) "
+                "VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET "
+                "plan=excluded.plan, expires_at=excluded.expires_at, updated_at=excluded.updated_at",
+                (payload.user_id, payload.plan, expires.isoformat(), now.isoformat()),
+            )
     return {"user_id": payload.user_id, "plan": payload.plan, "status": "active", "expires_at": expires.isoformat()}
 
 
@@ -282,23 +295,25 @@ async def usage(user: UserResponse = Depends(get_current_user)):
     plan, _ = _current_plan(user.id)
     limit = _plan_limit(plan)
     today = datetime.now(timezone.utc).date().isoformat()
-    with _connect() as connection:
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS chat_usage (
-                user_id INTEGER NOT NULL,
-                usage_date TEXT NOT NULL,
-                request_count INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (user_id, usage_date),
-                FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    if firestore_store.firestore_enabled():
+        try:
+            used = firestore_store.get_daily_usage(user.id, today)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Account usage storage is temporarily unavailable.")
+    else:
+        with _connect() as connection:
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS chat_usage (
+                    user_id INTEGER NOT NULL, usage_date TEXT NOT NULL,
+                    request_count INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (user_id, usage_date),
+                    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE)"""
             )
-            """
-        )
-        row = connection.execute(
-            "SELECT request_count FROM chat_usage WHERE user_id = ? AND usage_date = ?",
-            (user.id, today),
-        ).fetchone()
-    used = row["request_count"] if row else 0
+            row = connection.execute(
+                "SELECT request_count FROM chat_usage WHERE user_id = ? AND usage_date = ?",
+                (user.id, today),
+            ).fetchone()
+        used = row["request_count"] if row else 0
     return {
         "plan": plan,
         "daily_limit": limit,
