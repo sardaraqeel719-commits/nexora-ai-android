@@ -1,3 +1,4 @@
+import logging
 import os
 import secrets
 import sqlite3
@@ -13,6 +14,8 @@ from pydantic import BaseModel, Field
 from auth import UserResponse, _connect, get_current_user, router as auth_router
 from conversations import router as conversations_router
 import firestore_store
+
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
@@ -361,5 +364,7 @@ async def chat(
     except HTTPException:
         raise
     except Exception:
+        # Log provider diagnostics on the server only; never expose secrets to the app.
+        logger.exception("OpenAI chat request failed")
         _release_chat_request(user.id, usage_date)
         raise HTTPException(status_code=502, detail="The AI service could not complete this request.")
