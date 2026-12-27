@@ -374,7 +374,13 @@ def firebase_session(payload: FirebaseSessionRequest, request: Request):
                     (uid, row["id"]),
                 )
             else:
-                user_id = _stable_firebase_user_id(uid)
+                persistent_profile = None
+                if firestore_store.firestore_enabled():
+                    try:
+                        persistent_profile = firestore_store.find_user_profile_by_firebase_uid(uid)
+                    except Exception:
+                        raise HTTPException(status_code=503, detail="Account storage is temporarily unavailable.")
+                user_id = persistent_profile[0] if persistent_profile else _stable_firebase_user_id(uid)
                 try:
                     connection.execute(
                         "INSERT INTO users (id, email, password_hash, created_at, is_verified, firebase_uid) "
