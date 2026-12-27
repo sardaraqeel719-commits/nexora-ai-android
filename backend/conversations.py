@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Path as ApiPath
 from pydantic import BaseModel, Field, model_validator
 
 from auth import UserResponse, _connect, get_current_user
+from firestore_store import firestore_enabled, get_firestore_client
+import firestore_store
 
 router = APIRouter(prefix="/v1/conversations", tags=["conversations"])
 
@@ -51,8 +53,26 @@ def _serialize(row: sqlite3.Row) -> dict:
     }
 
 
+def _firestore_available() -> bool:
+    if not firestore_enabled():
+        return False
+    try:
+        get_firestore_client()
+        return True
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Cloud conversation storage is temporarily unavailable.",
+        )
+
+
 @router.get("")
 def list_conversations(user: UserResponse = Depends(get_current_user)):
+    if _firestore_available():
+        try:
+            return {"conversations": firestore_store.list_user_conversations(user.id)}
+        except Exception:
+            raise HTTPException(status_code=503, detail="Cloud conversation storage is temporarily unavailable.")
     with _connect() as connection:
         _ensure_table(connection)
         rows = connection.execute(
@@ -71,6 +91,14 @@ def get_conversation(
     conversation_id: str = ApiPath(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"),
     user: UserResponse = Depends(get_current_user),
 ):
+    if _firestore_available():
+        try:
+            conversation = firestore_store.get_user_conversation(user.id, conversation_id)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Cloud conversation storage is temporarily unavailable.")
+        if conversation is None:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        return conversation
     with _connect() as connection:
         _ensure_table(connection)
         row = connection.execute(
@@ -92,6 +120,17 @@ def save_conversation(
     user: UserResponse = Depends(get_current_user),
 ):
     messages = [message.model_dump() for message in payload.messages]
+    data = {
+        "title": payload.title,
+        "updated_at": payload.updated_at,
+        "messages": messages,
+    }
+    if _firestore_available():
+        try:
+            firestore_store.save_user_conversation(user.id, conversation_id, data)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Cloud conversation storage is temporarily unavailable.")
+        return {"status": "saved", "id": conversation_id}
     with _connect() as connection:
         _ensure_table(connection)
         connection.execute("BEGIN IMMEDIATE")
@@ -123,6 +162,14 @@ def delete_conversation(
     conversation_id: str = ApiPath(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"),
     user: UserResponse = Depends(get_current_user),
 ):
+    if _firestore_available():
+        try:
+            deleted = firestore_store.delete_user_conversation(user.id, conversation_id)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Cloud conversation storage is temporarily unavailable.")
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        return {"status": "deleted"}
     with _connect() as connection:
         _ensure_table(connection)
         cursor = connection.execute(
