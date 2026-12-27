@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from auth import UserResponse, _connect, get_current_user, router as auth_router
 from conversations import router as conversations_router
 import firestore_store
+from islamic_knowledge import get_islamic_context
 
 logger = logging.getLogger(__name__)
 
@@ -371,6 +372,9 @@ async def chat(
 
             "Use the conversation history to understand follow-up questions, and follow any explicit language or format request."
         )
+        islamic_context = get_islamic_context(conversation[-1]["content"])
+        if islamic_context:
+            instructions += "\\n\\n" + islamic_context
         if groq_client:
             response = await groq_client.chat.completions.create(
                 model=active_model,
