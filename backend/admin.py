@@ -77,7 +77,7 @@ def admin_list_users(_: UserResponse = Depends(require_admin)):
 @router.post("/v1/admin/notifications")
 def admin_send_notification(
     payload: AdminNotificationRequest,
-    _: UserResponse = Depends(require_admin),
+    user: UserResponse = Depends(require_admin),
 ):
     db = _db()
     now = datetime.now(timezone.utc).isoformat()
