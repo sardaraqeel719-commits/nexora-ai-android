@@ -48,6 +48,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _loadProfile() async {
     try {
       final user = await _auth.currentUser();
+      _user = user;
       final prefs = await SharedPreferences.getInstance();
       final savedPath = prefs.getString(_photoKey);
       if (mounted) {
