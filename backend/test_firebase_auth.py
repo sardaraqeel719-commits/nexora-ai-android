@@ -140,6 +140,7 @@ def test_firebase_session_persists_profile_when_firestore_enabled(monkeypatch, t
     monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "firestore-profile.db"))
     saved = {}
     monkeypatch.setattr(firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(firestore_store, "find_user_profile_by_firebase_uid", lambda uid: None)
     monkeypatch.setattr(
         firestore_store,
         "verify_firebase_id_token",
