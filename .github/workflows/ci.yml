@@ -45,7 +45,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: "3.50.4"
+          flutter-version: "3.47.9"
           cache: true
       - name: Generate Android Gradle wrapper without overwriting app sources
         run: |
@@ -55,7 +55,7 @@ jobs:
           cp /tmp/nexora-wrapper/android/gradlew.bat android/gradlew.bat
           cp /tmp/nexora-wrapper/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
           cp /tmp/nexora-wrapper/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/gradle-wrapper.properties
-          sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.13-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.14.0-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
           chmod +x android/gradlew
           grep -q 'applicationId = "com.nexoraai.app"' android/app/build.gradle.kts
       - name: Cache Gradle dependencies
@@ -71,7 +71,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "APK build attempt $attempt of 3"
-            if flutter build apk --debug --android-skip-build-dependency-validation --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app; then
+            if flutter build apk --debug --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -114,7 +114,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "App bundle build attempt $attempt of 3"
-            if flutter build appbundle --debug --android-skip-build-dependency-validation --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app; then
+            if flutter build appbundle --debug --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
