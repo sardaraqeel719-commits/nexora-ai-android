@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from auth import UserResponse, _connect, get_current_user, router as auth_router
 from conversations import router as conversations_router
+import firestore_store
 
 load_dotenv()
 API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
@@ -58,6 +59,19 @@ def _plan_limit(plan: str) -> int:
 
 
 def _current_plan(user_id: int) -> tuple[str, str | None]:
+    if firestore_store.firestore_enabled():
+        try:
+            row = firestore_store.get_subscription(user_id)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Account storage is temporarily unavailable.")
+        if row is None:
+            return "free", None
+        expires_at = row.get("expires_at")
+        if not expires_at or datetime.fromisoformat(expires_at) <= datetime.now(timezone.utc):
+            return "free", expires_at
+        plan = row.get("plan")
+        return (plan, expires_at) if plan in ("premium", "pro") else ("free", expires_at)
+
     with _connect() as connection:
         connection.execute(
             "CREATE TABLE IF NOT EXISTS user_subscriptions ("
@@ -78,6 +92,7 @@ def _current_plan(user_id: int) -> tuple[str, str | None]:
     return row["plan"], row["expires_at"]
 
 
+
 def _daily_limit() -> int:
     try:
         return max(1, min(int(os.getenv("DAILY_CHAT_LIMIT", "50")), 10000))
@@ -89,6 +104,24 @@ def _reserve_chat_request(user_id: int) -> tuple[int, int, str, str]:
     plan, _ = _current_plan(user_id)
     limit = _plan_limit(plan)
     today = datetime.now(timezone.utc).date().isoformat()
+    if firestore_store.firestore_enabled():
+        try:
+            used = firestore_store.reserve_daily_usage(user_id, today, limit)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Account usage storage is temporarily unavailable.")
+        if used is None:
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "code": "daily_limit_reached",
+                    "message": "You have reached today's chat limit. Please try again tomorrow.",
+                    "daily_limit": limit,
+                    "usage_remaining": 0,
+                    "plan": plan,
+                },
+            )
+        return limit - used, limit, plan, today
+
     with _connect() as connection:
         connection.execute(
             """
@@ -131,8 +164,15 @@ def _reserve_chat_request(user_id: int) -> tuple[int, int, str, str]:
     return limit - used, limit, plan, today
 
 
+
 def _release_chat_request(user_id: int, usage_date: str) -> None:
     """Refund a reserved daily message when the AI provider fails."""
+    if firestore_store.firestore_enabled():
+        try:
+            firestore_store.release_daily_usage(user_id, usage_date)
+        except Exception:
+            raise HTTPException(status_code=503, detail="Account usage storage is temporarily unavailable.")
+        return
     with _connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         connection.execute(
@@ -150,6 +190,8 @@ def _release_chat_request(user_id: int, usage_date: str) -> None:
             "DELETE FROM chat_usage WHERE user_id = ? AND usage_date = ? AND request_count <= 0",
             (user_id, usage_date),
         )
+
+
 
 
 @asynccontextmanager
