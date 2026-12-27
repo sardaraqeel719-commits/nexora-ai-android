@@ -16,6 +16,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
+  final _name = TextEditingController();
   final _password = TextEditingController();
   final _auth = AuthService();
   bool _isLogin = true;
@@ -28,6 +29,7 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void dispose() {
     _email.dispose();
+    _name.dispose();
     _password.dispose();
     _auth.close();
     super.dispose();
@@ -47,7 +49,7 @@ class _AuthScreenState extends State<AuthScreen> {
         await _auth.login(_email.text, _password.text);
         if (mounted) widget.onAuthenticated();
       } else {
-        await _auth.register(_email.text, _password.text);
+        await _auth.register(_email.text, _password.text, displayName: _name.text.trim());
         if (mounted) setState(() => _awaitingVerification = true);
       }
     } catch (error) {
@@ -139,6 +141,21 @@ class _AuthScreenState extends State<AuthScreen> {
                     key: _formKey,
                     child: Column(
                       children: [
+                        if (!_awaitingVerification && !_isLogin)
+                        TextFormField(
+                          controller: _name,
+                          textCapitalization: TextCapitalization.words,
+                          autofillHints: const [AutofillHints.name],
+                          decoration: _decoration('Full name', Icons.person_outline),
+                          validator: (value) {
+                            if (!_isLogin && (value?.trim().length ?? 0) < 2) {
+                              return 'Enter your name.';
+                            }
+                            return null;
+                          },
+                        ),
+                        if (!_awaitingVerification && !_isLogin)
+                          const SizedBox(height: 14),
                         if (!_awaitingVerification)
                         TextFormField(
                           controller: _email,
