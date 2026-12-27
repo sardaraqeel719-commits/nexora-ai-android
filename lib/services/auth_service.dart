@@ -21,13 +21,18 @@ class AuthService {
   final FlutterSecureStorage _storage;
   final FirebaseAuth _firebaseAuth;
 
-  Future<Map<String, dynamic>> register(String email, String password) async {
+  Future<Map<String, dynamic>> register(String email, String password, {String? displayName}) async {
     try {
       final credential = await _firebaseAuth.createUserWithEmailAndPassword(
         email: email.trim(),
         password: password,
       );
-      await credential.user?.sendEmailVerification();
+      final user = credential.user;
+      final name = displayName?.trim();
+      if (user != null && name != null && name.isNotEmpty) {
+        await user.updateDisplayName(name);
+      }
+      await user?.sendEmailVerification();
       return {'status': 'verification_sent'};
     } on FirebaseAuthException catch (error) {
       throw Exception(_friendlyAuthError(error));
@@ -219,6 +224,7 @@ class AuthService {
     if (_baseUrl.isEmpty) return null;
     try {
       final session = await _exchangeFirebaseSession();
+      await _registerDeviceToken();
       final token = session['access_token'] as String;
       final response = await _client.get(
         Uri.parse('$_baseUrl/v1/auth/me'),
