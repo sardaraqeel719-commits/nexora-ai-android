@@ -147,3 +147,18 @@ def release_daily_usage(user_id: int, usage_date: str) -> None:
             })
 
     _release(transaction)
+
+
+def find_user_profile_by_firebase_uid(uid: str) -> tuple[int, dict] | None:
+    client = get_firestore_client()
+    if client is None:
+        raise RuntimeError("Firestore is not enabled.")
+    matches = (
+        client.collection("users")
+        .where("firebase_uid", "==", uid)
+        .limit(1)
+        .stream()
+    )
+    for document in matches:
+        return int(document.id), document.to_dict()
+    return None
