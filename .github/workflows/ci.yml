@@ -84,7 +84,10 @@ jobs:
       - name: Validate Android APK package and archive
         shell: bash
         run: |
-          APK="build/app/outputs/flutter-apk/app-debug.apk"
+          SOURCE_APK="build/app/outputs/flutter-apk/app-debug.apk"
+          APK="build/app/outputs/flutter-apk/NEXORA-AI.apk"
+          test -s "$SOURCE_APK"
+          cp "$SOURCE_APK" "$APK"
           test -s "$APK"
           unzip -t "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
@@ -100,8 +103,8 @@ jobs:
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: nexora-ai-debug-apk-${{ github.sha }}
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: NEXORA-AI-APK
+          path: build/app/outputs/flutter-apk/NEXORA-AI.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -124,7 +127,7 @@ jobs:
       - name: Upload Android debug app bundle
         uses: actions/upload-artifact@v4
         with:
-          name: nexora-ai-debug-aab-${{ github.sha }}
+          name: NEXORA-AI-AAB
           path: build/app/outputs/bundle/debug/app-debug.aab
           if-no-files-found: error
           retention-days: 7
