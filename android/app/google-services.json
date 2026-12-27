@@ -12,7 +12,20 @@
           "package_name": "com.nexoraai.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "838328177437-58ktjo2t7ukb7mofh5pa39d8vvsn1pa3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nexoraai.app",
+            "certificate_hash": "e05700ad480ebd147c081c3c85d377865ae46923"
+          }
+        },
+        {
+          "client_id": "838328177437-t35u0q60fjh43o1nhd9n8v7hn5s32j5e.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyD4w1xN_tIPSlJJu9QkXE3mkBB22ri17Og"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "838328177437-t35u0q60fjh43o1nhd9n8v7hn5s32j5e.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
