@@ -1,0 +1,44 @@
+# Render Blueprint for the NEXORA AI API.
+# After connecting this repository in Render, add the secret values marked
+# sync: false in the service Environment settings before testing registration.
+services:
+  - type: web
+    name: nexora-ai-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: nexora-ai-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: AUTH_DATABASE_PATH
+        value: /data/nexora.db
+      - key: AUTH_SECRET_KEY
+        generateValue: true
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: FREE_DAILY_CHAT_LIMIT
+        value: "50"
+      - key: PREMIUM_DAILY_CHAT_LIMIT
+        value: "500"
+      - key: PRO_DAILY_CHAT_LIMIT
+        value: "2000"
+      - key: PREMIUM_ADMIN_KEY
+        generateValue: true
