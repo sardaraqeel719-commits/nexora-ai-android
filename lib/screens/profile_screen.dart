@@ -114,8 +114,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     const downloadUrl = 'https://github.com/sardaraqeel719-commits/nexora-ai-android/releases/latest';
     await SharePlus.instance.share(
       ShareParams(
-        text: 'Try NEXORA AI — Intelligence Without Limits. Download the app here: $downloadUrl',
-        subject: 'NEXORA AI app',
+        text: 'Try NEXZIN AI — Intelligence Without Limits. Download the app here: $downloadUrl',
+        subject: 'NEXZIN AI app',
       ),
     );
   }
@@ -181,7 +181,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ]),
                     const SizedBox(height: 14),
-                    const Text('NEXORA AI Account', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const Text('NEXZIN AI Account', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     Text(email ?? _error ?? 'Profile unavailable',
                         textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
@@ -198,10 +198,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 _item(Icons.workspace_premium_outlined, 'Plans & Usage',
                     'View your plan and usage limits', () => _open(const PremiumScreen())),
                 const SizedBox(height: 18),
-                _section('NEXORA AI'),
-                _item(Icons.info_outline, 'About App', 'What NEXORA AI can do',
+                _section('NEXZIN AI'),
+                _item(Icons.info_outline, 'About App', 'What NEXZIN AI can do',
                     () => _open(const AboutAppScreen())),
-                _item(Icons.group_add_outlined, 'Invite Friend', 'Share the NEXORA AI download link',
+                _item(Icons.group_add_outlined, 'Invite Friend', 'Share the NEXZIN AI download link',
                     _inviteFriend),
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
@@ -219,7 +219,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     () => _open(const HelpSupportScreen())),
                 const SizedBox(height: 18),
                 _section('SESSION'),
-                _item(Icons.logout, 'Logout', 'Sign out of your NEXORA AI account', _signOut,
+                _item(Icons.logout, 'Logout', 'Sign out of your NEXZIN AI account', _signOut,
                     color: Colors.redAccent),
               ],
             ),
@@ -252,16 +252,16 @@ class AboutAppScreen extends StatelessWidget {
   const AboutAppScreen({super.key});
   @override
   Widget build(BuildContext context) => const _InfoPage(
-    title: 'About NEXORA AI',
+    title: 'About NEXZIN AI',
     children: [
       _DocHeading('Intelligence Without Limits.'),
-      _DocParagraph('NEXORA AI is an AI-powered assistant designed to help with everyday questions, learning, writing, translation, coding, brainstorming and productivity tasks in one place.'),
-      _DocHeading('Who created NEXORA AI'),
-      _DocParagraph('NEXORA AI was created and developed by Kinetics Digital Pvt. Ltd. If you ask the assistant who made it, it will identify Kinetics Digital Pvt. Ltd. as its creator.'),
+      _DocParagraph('NEXZIN AI is an AI-powered assistant designed to help with everyday questions, learning, writing, translation, coding, brainstorming and productivity tasks in one place.'),
+      _DocHeading('Who created NEXZIN AI'),
+      _DocParagraph('NEXZIN AI was created and developed by Kinetics Digital Pvt. Ltd. If you ask the assistant who made it, it will identify Kinetics Digital Pvt. Ltd. as its creator.'),
       _DocHeading('What it can help with'),
       _DocParagraph('Ask questions, understand topics, draft and improve text, translate languages, explore ideas, and get help with study and coding. Available features depend on your account, device, internet connection and service availability.'),
       _DocHeading('AI can make mistakes'),
-      _DocParagraph('Artificial intelligence can produce inaccurate, incomplete, outdated or misleading answers and may misunderstand a request. Verify important facts using reliable sources. Do not rely on NEXORA AI as the only source for medical, legal, financial, safety or other high-impact decisions.'),
+      _DocParagraph('Artificial intelligence can produce inaccurate, incomplete, outdated or misleading answers and may misunderstand a request. Verify important facts using reliable sources. Do not rely on NEXZIN AI as the only source for medical, legal, financial, safety or other high-impact decisions.'),
       _DocHeading('Our commitment'),
       _DocParagraph('We aim to make the experience useful, respectful and transparent. We continue improving the app, but cannot guarantee every answer or feature will always be available or error-free.'),
       _DocParagraph('Developed by Kinetics Digital Pvt. Ltd.'),
@@ -281,7 +281,7 @@ class LegalDocumentScreen extends StatelessWidget {
       _DocHeading('1. Information you provide'),
       _DocParagraph('When you create or use an account, the app may process account details such as your email address and authentication information. A profile photo selected in this version is stored locally on your device.'),
       _DocHeading('2. Chats and AI processing'),
-      _DocParagraph('Messages and content you submit are sent to NEXORA AI servers and, when needed, AI or other service providers to generate responses and operate requested features. Do not submit passwords, payment-card details, private keys or other sensitive information.'),
+      _DocParagraph('Messages and content you submit are sent to NEXZIN AI servers and, when needed, AI or other service providers to generate responses and operate requested features. Do not submit passwords, payment-card details, private keys or other sensitive information.'),
       _DocHeading('3. Device and service information'),
       _DocParagraph('The app and its service providers may process technical information needed for security, troubleshooting, authentication, usage limits and reliable operation. The exact information depends on the feature and provider used.'),
       _DocHeading('4. Sharing and service providers'),
@@ -296,11 +296,11 @@ class LegalDocumentScreen extends StatelessWidget {
     ] : const [
       _DocParagraph('Last updated: 27 December 2026'),
       _DocHeading('1. Acceptable use'),
-      _DocParagraph('Use NEXORA AI lawfully and respectfully. Do not use it to harm others, violate privacy or intellectual-property rights, distribute malicious content, or attempt unauthorized access to the service.'),
+      _DocParagraph('Use NEXZIN AI lawfully and respectfully. Do not use it to harm others, violate privacy or intellectual-property rights, distribute malicious content, or attempt unauthorized access to the service.'),
       _DocHeading('2. AI-generated information'),
       _DocParagraph('AI responses are generated automatically and may be wrong, incomplete, biased or out of date. You are responsible for reviewing and verifying outputs before relying on, publishing or acting on them. Accuracy is not guaranteed.'),
       _DocHeading('3. No professional advice'),
-      _DocParagraph('NEXORA AI is a general-purpose assistant, not a doctor, lawyer, accountant, financial adviser or emergency service. Its responses do not replace qualified professional advice or emergency assistance.'),
+      _DocParagraph('NEXZIN AI is a general-purpose assistant, not a doctor, lawyer, accountant, financial adviser or emergency service. Its responses do not replace qualified professional advice or emergency assistance.'),
       _DocHeading('4. Your content'),
       _DocParagraph('You are responsible for content you submit and for ensuring you have the rights and permissions needed to use it. Do not submit confidential or sensitive information unless you understand and accept the relevant processing risks.'),
       _DocHeading('5. Availability and accounts'),
@@ -320,7 +320,7 @@ class HelpSupportScreen extends StatelessWidget {
 
   Future<void> _emailSupport(BuildContext context) async {
     final uri = Uri(scheme: 'mailto', path: _email,
-        queryParameters: {'subject': 'NEXORA AI Help & Support'});
+        queryParameters: {'subject': 'NEXZIN AI Help & Support'});
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No email app is available on this device.')),
@@ -333,7 +333,7 @@ class HelpSupportScreen extends StatelessWidget {
     title: 'Help & Support',
     children: [
       const _DocHeading('We are here to help'),
-      const _DocParagraph('For account access, app issues, feedback or questions about NEXORA AI, contact our support email. Never include your password, verification codes or other secrets in your message.'),
+      const _DocParagraph('For account access, app issues, feedback or questions about NEXZIN AI, contact our support email. Never include your password, verification codes or other secrets in your message.'),
       const _DocHeading('Email support'),
       const SelectableText(_email, style: TextStyle(color: _accent, fontSize: 16, fontWeight: FontWeight.w600)),
       const SizedBox(height: 18),
