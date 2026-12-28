@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../services/chat_history_service.dart';
@@ -44,6 +45,9 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isLoading = true;
   String? _usageLabel;
   bool _searchingWeb = false;
+  bool _isPickingPdf = false;
+  String? _attachedPdfName;
+  String? _attachedPdfText;
   Timer? _streamUpdateTimer;
   String? _pendingStreamText;
   Completer<void>? _streamAbort;
@@ -160,9 +164,63 @@ class _ChatScreenState extends State<ChatScreen> {
     widget.onConversationChanged?.call(null);
   }
 
+  Future<void> _pickPdfFile() async {
+    if (_isPickingPdf || _isSending || widget.previewOnly) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+        withData: true,
+        allowMultiple: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+        throw Exception('PDF size must be between 1 byte and 10 MB.');
+      }
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception('Could not read this PDF file. Please choose it again.');
+      }
+      if (mounted) setState(() => _isPickingPdf = true);
+      final extracted = await _service.extractPdf(file.name, bytes);
+      final text = extracted['text']?.toString() ?? '';
+      if (text.trim().isEmpty) {
+        throw Exception(
+          'No selectable text was found. Scanned/image-only PDFs are not supported yet.',
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _attachedPdfName = file.name;
+        _attachedPdfText = text;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'PDF ready: ${extracted['page_count'] ?? 0} pages. Ask a question or send to summarize.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPickingPdf = false);
+    }
+  }
+
   Future<void> _sendMessage() async {
-    final prompt = _controller.text.trim();
-    if (prompt.isEmpty || _isSending || _isLoading) return;
+    final typedPrompt = _controller.text.trim();
+    final prompt = typedPrompt.isEmpty && _attachedPdfText != null
+        ? 'Please read this PDF and provide a clear summary.'
+        : typedPrompt;
+    if (prompt.isEmpty || _isSending || _isLoading || _isPickingPdf) return;
     if (widget.previewOnly) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -198,6 +256,20 @@ class _ChatScreenState extends State<ChatScreen> {
                 'content': message.text,
               })
           .toList(growable: false);
+      if (_attachedPdfText != null && requestMessages.isNotEmpty) {
+        final documentContext = _attachedPdfText!.length > 6500
+            ? _attachedPdfText!.substring(0, 6500)
+            : _attachedPdfText!;
+        final lastUserIndex = requestMessages.lastIndexWhere(
+          (message) => message['role'] == 'user',
+        );
+        if (lastUserIndex >= 0) {
+          requestMessages[lastUserIndex]['content'] =
+              'Attached PDF: ${_attachedPdfName ?? 'document.pdf'}\\n'
+              'Extracted document text:\\n$documentContext\\n\\n'
+              'User question: $prompt';
+        }
+      }
       final result = await _service.sendMessagesStreaming(
         requestMessages,
         _queueStreamUpdate,
@@ -531,6 +603,27 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (!widget.preserveToolLayout && _attachedPdfName != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6, left: 4),
+                      child: InputChip(
+                        avatar: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                        label: Text(
+                          _attachedPdfName!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onDeleted: _isSending
+                            ? null
+                            : () => setState(() {
+                                  _attachedPdfName = null;
+                                  _attachedPdfText = null;
+                                }),
+                      ),
+                    ),
+                  ),
                 Row(
                   children: [
                     if (!widget.preserveToolLayout)
@@ -551,12 +644,12 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                           PopupMenuItem<String>(
                             value: 'file',
-                            enabled: false,
+                            onTap: _isPickingPdf ? null : _pickPdfFile,
                             child: Row(
                               children: [
                                 Icon(Icons.attach_file_rounded, size: 20),
                                 SizedBox(width: 10),
-                                Text('File (Coming soon)'),
+                                Text(_isPickingPdf ? 'Reading PDF...' : 'File (PDF)'),
                               ],
                             ),
                           ),
