@@ -182,7 +182,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       final bytes = file.bytes;
       if (bytes == null || bytes.isEmpty) {
-        throw Exception('Could not read this PDF file. Please choose it again.');
+        throw Exception('Could not read this document. Please choose it again.');
       }
       if (mounted) setState(() => _isPickingDocument = true);
       final extracted = await _service.extractDocument(file.name, bytes);
