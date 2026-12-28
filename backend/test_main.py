@@ -600,6 +600,13 @@ def test_chat_stream_emits_incremental_markdown_tokens(monkeypatch, tmp_path):
 
 
 
+def test_default_chat_style_is_short_unless_detail_is_requested():
+    assert not main._is_explicit_detail_request("What is photosynthesis?")
+    assert not main._is_explicit_detail_request("آسان الفاظ میں بتاؤ")
+    assert main._is_explicit_detail_request("Explain photosynthesis in detail")
+    assert main._is_explicit_detail_request("مجھے تفصیل سے سمجھائیں")
+
+
 def test_auto_search_requires_live_fact_or_explicit_research():
     assert main._should_auto_search("Find unique brand names for an AI app")
     assert main._should_auto_search("Please search the web for current AI news")
@@ -650,8 +657,8 @@ def test_image_generation_uses_server_side_cloudflare_token(monkeypatch, tmp_pat
         async def __aexit__(self, *args):
             return None
 
-        async def post(self, url, headers, json):
-            captured.update({"url": url, "headers": headers, "json": json})
+        async def post(self, url, headers, files):
+            captured.update({"url": url, "headers": headers, "files": files})
             return FakeResponse()
 
     monkeypatch.setattr(image_generation.httpx, "AsyncClient", FakeAsyncClient)
@@ -666,7 +673,9 @@ def test_image_generation_uses_server_side_cloudflare_token(monkeypatch, tmp_pat
     assert response.status_code == 200
     assert response.json() == {
         "image_base64": "ZmFrZV9pbWFnZQ==",
-        "model": "FLUX.1 Schnell",
+        "model": "FLUX.2 Klein 9B",
     }
     assert captured["headers"]["Authorization"] == "Bearer server-only-test-token"
-    assert captured["json"]["prompt"] == "A photorealistic forest at sunrise"
+    assert captured["files"]["prompt"][1] == "A photorealistic forest at sunrise"
+    assert captured["files"]["width"][1] == "1024"
+    assert captured["files"]["height"][1] == "1024"
