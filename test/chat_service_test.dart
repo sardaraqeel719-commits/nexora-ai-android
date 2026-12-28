@@ -27,8 +27,8 @@ void main() {
     test('sends Study Assist mode with streaming requests', () async {
       final client = _FakeClient(
         200,
-        'data: ${jsonEncode({'type': 'delta', 'content': 'Detailed'})}\\n\\n'
-        'data: ${jsonEncode({'type': 'done', 'usage_remaining': 1, 'daily_limit': 50, 'plan': 'free'})}\\n\\n',
+        'data: ${jsonEncode({'type': 'delta', 'text': 'Detailed'})}\n\n'
+        'data: ${jsonEncode({'type': 'done', 'usage_remaining': 1, 'daily_limit': 50, 'plan': 'free'})}\n\n',
       );
       final service = ChatService(
         client: client,
