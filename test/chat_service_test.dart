@@ -49,6 +49,45 @@ void main() {
     });
 
 
+    test('submits authenticated like and dislike feedback', () async {
+      for (final rating in ['like', 'dislike']) {
+        final client = _FakeClient(200, jsonEncode({'status': 'recorded'}));
+        final service = ChatService(
+          client: client,
+          baseUrl: 'https://api.example.test',
+          tokenProvider: () async => 'feedback-session-token',
+        );
+
+        await service.submitFeedback(rating: rating);
+
+        expect(client.lastRequest?.url.toString(),
+            'https://api.example.test/v1/feedback');
+        expect(client.lastRequest?.headers['Authorization'],
+            'Bearer feedback-session-token');
+        expect(
+          jsonDecode((client.lastRequest as http.Request).body),
+          {'rating': rating},
+        );
+        service.close();
+      }
+    });
+
+    test('rejects unsupported feedback without making a request', () async {
+      final client = _FakeClient(200, jsonEncode({'status': 'recorded'}));
+      final service = ChatService(
+        client: client,
+        baseUrl: 'https://api.example.test',
+        tokenProvider: () async => 'feedback-session-token',
+      );
+
+      await expectLater(
+        service.submitFeedback(rating: 'neutral'),
+        throwsException,
+      );
+      expect(client.lastRequest, isNull);
+      service.close();
+    });
+
     test('sends authenticated conversation and parses usage', () async {
       final client = _FakeClient(
         200,
