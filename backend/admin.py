@@ -1,7 +1,7 @@
 """Owner-only administration and Firebase Cloud Messaging endpoints."""
 import hashlib
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -133,7 +133,7 @@ def submit_chat_feedback(
     user: UserResponse = Depends(get_current_user),
 ):
     db = _db()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc) + timedelta(hours=5)
     db.collection("chat_feedback").add({
         "user_id": str(user.id),
         "user_email": user.email.strip().lower(),
@@ -170,8 +170,7 @@ def admin_feedback_summary(
     if days < 1 or days > 365:
         raise HTTPException(status_code=422, detail="Days must be between 1 and 365.")
     db = _db()
-    from datetime import timedelta
-    start = datetime.now(timezone.utc).date() - timedelta(days=days - 1)
+    start = (datetime.now(timezone.utc) + timedelta(hours=5)).date() - timedelta(days=days - 1)
     totals = {}
     for offset in range(days):
         day = (start + timedelta(days=offset)).isoformat()
