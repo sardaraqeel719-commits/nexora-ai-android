@@ -455,7 +455,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       itemCount: _messages.length + (_isSending && _messages.isNotEmpty && _messages.last.text.isEmpty ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (_isSending && _messages.isNotEmpty && _messages.last.text.isEmpty && index == _messages.length) {
-                          return const Padding(
+                          return Padding(
                             padding: EdgeInsets.fromLTRB(8, 12, 8, 16),
                             child: Align(
                               alignment: Alignment.centerLeft,
