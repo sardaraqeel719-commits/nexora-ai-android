@@ -46,6 +46,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _searchingWeb = false;
   Timer? _streamUpdateTimer;
   String? _pendingStreamText;
+  Completer<void>? _streamAbort;
 
   @override
   void initState() {
@@ -183,6 +184,7 @@ class _ChatScreenState extends State<ChatScreen> {
     });
     await _saveMessages();
     _scrollToBottom();
+    _streamAbort = Completer<void>();
     try {
       final history = _messages
           .where((message) => !message.isError && message.text.trim().isNotEmpty)
@@ -202,6 +204,7 @@ class _ChatScreenState extends State<ChatScreen> {
         onStatus: (status) {
           if (mounted && !widget.preserveToolLayout) setState(() => _searchingWeb = status == 'searching_web');
         },
+        abortTrigger: _streamAbort,
       );
       _streamUpdateTimer?.cancel();
       _streamUpdateTimer = null;
@@ -210,7 +213,11 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() {
         _searchingWeb = false;
         if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
-          _messages[_messages.length - 1] = _ChatMessage(text: result.reply, isUser: false);
+          if (result.reply.trim().isEmpty) {
+            _messages.removeLast();
+          } else {
+            _messages[_messages.length - 1] = _ChatMessage(text: result.reply, isUser: false);
+          }
         }
         _usageLabel = 'Daily messages remaining: ${result.usageRemaining} / ${result.dailyLimit}';
       });
@@ -232,10 +239,18 @@ class _ChatScreenState extends State<ChatScreen> {
         ));
       });
     } finally {
+      _streamAbort = null;
       if (mounted) {
         setState(() => _isSending = false);
         _scrollToBottom();
       }
+    }
+  }
+
+  void _stopMessageGeneration() {
+    final abort = _streamAbort;
+    if (abort != null && !abort.isCompleted) {
+      abort.complete();
     }
   }
 
@@ -574,11 +589,22 @@ class _ChatScreenState extends State<ChatScreen> {
                   icon: Icon(_isListening ? Icons.stop_circle_outlined : Icons.mic_none_rounded),
                 ),
                 const SizedBox(width: 4),
-                IconButton.filled(
-                  onPressed: _isSending || _isLoading ? null : _sendMessage,
-                  icon: const Icon(Icons.send_rounded),
-                  tooltip: 'Send message',
-                ),
+                if (_isSending && !widget.preserveToolLayout)
+                  IconButton.filled(
+                    onPressed: _stopMessageGeneration,
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFFB83D4B),
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.stop_rounded),
+                    tooltip: 'Stop generating',
+                  )
+                else
+                  IconButton.filled(
+                    onPressed: _isSending || _isLoading ? null : _sendMessage,
+                    icon: const Icon(Icons.send_rounded),
+                    tooltip: 'Send message',
+                  ),
                   ],
                 ),
               ],
