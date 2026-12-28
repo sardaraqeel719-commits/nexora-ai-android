@@ -16,12 +16,14 @@ class ChatScreen extends StatefulWidget {
     this.conversationId,
     this.initialPrompt,
     this.onConversationChanged,
+    this.onBranchNewChat,
   });
 
   final bool previewOnly;
   final String? conversationId;
   final String? initialPrompt;
   final ValueChanged<String?>? onConversationChanged;
+  final ValueChanged<String>? onBranchNewChat;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -43,6 +45,7 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _documentName;
   String? _documentContext;
   bool _isUploadingDocument = false;
+  bool _searchingWeb = false;
   Timer? _streamUpdateTimer;
   String? _pendingStreamText;
 
@@ -99,6 +102,53 @@ class _ChatScreenState extends State<ChatScreen> {
             })
         .toList(growable: false);
     await ChatHistoryService.saveConversation(id: id, messages: messages);
+  }
+
+  void _branchNewChat(String response) {
+    widget.onBranchNewChat?.call(response);
+  }
+
+  Future<void> _copyResponse(String response) async {
+    await Clipboard.setData(ClipboardData(text: response));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Response copied.')),
+      );
+    }
+  }
+
+  Future<void> _submitResponseFeedback(String response, String rating) async {
+    try {
+      await _service.submitFeedback(rating: rating, response: response);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Thanks for your feedback.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Future<void> _reportResponse(String response) async {
+    try {
+      await _service.reportResponse(response);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Report submitted.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
   }
 
   void _startNewChat() {
@@ -204,12 +254,20 @@ class _ChatScreenState extends State<ChatScreen> {
               '${documentContext.substring(0, documentContext.length > availableContext ? availableContext : documentContext.length)}';
         }
       }
-      final result = await _service.sendMessagesStreaming(requestMessages, _queueStreamUpdate);
+      final result = await _service.sendMessagesStreaming(
+        requestMessages,
+        _queueStreamUpdate,
+        onStatus: (status) {
+          if (mounted) setState(() => _searchingWeb = status == 'searching_web');
+        },
+      );
       _streamUpdateTimer?.cancel();
       _streamUpdateTimer = null;
       _pendingStreamText = null;
       if (!mounted) return;
       setState(() {
+        _searchingWeb = false;
+        _searchingWeb = false;
         if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
           _messages[_messages.length - 1] = _ChatMessage(text: result.reply, isUser: false);
         }
@@ -347,39 +405,6 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 12, 6),
-          child: Row(
-            children: [
-              const Icon(Icons.auto_awesome, color: Color(0xFF9CB0FF)),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text('AI Assistant',
-                    style:
-                        TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-              ),
-              if (_usageLabel != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: SizedBox(
-                    width: 112,
-                    child: Text(
-                      _usageLabel!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: const TextStyle(fontSize: 10, color: Colors.white60),
-                    ),
-                  ),
-                ),
-              IconButton(
-                onPressed: _startNewChat,
-                tooltip: 'New chat',
-                icon: const Icon(Icons.add_comment_outlined),
-              ),
-            ],
-          ),
-        ),
         Expanded(
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
@@ -417,7 +442,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             padding: EdgeInsets.fromLTRB(8, 12, 8, 16),
                             child: Align(
                               alignment: Alignment.centerLeft,
-                              child: _ThinkingIndicator(),
+                              child: _ThinkingIndicator(searchingWeb: _searchingWeb),
                             ),
                           );
                         }
@@ -449,7 +474,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     data: message.text,
                                     selectable: true,
                                     styleSheet: MarkdownStyleSheet(
-                                      p: const TextStyle(color: Colors.white, fontSize: 14, height: 1.55),
+                                      p: const TextStyle(color: Colors.white, fontSize: 16, height: 1.6),
                                       h1: const TextStyle(color: Color(0xFF65D9FF), fontSize: 23, fontWeight: FontWeight.w800, height: 1.3),
                                       h2: const TextStyle(color: Color(0xFF83B9FF), fontSize: 20, fontWeight: FontWeight.w800, height: 1.3),
                                       h3: const TextStyle(color: Color(0xFFB6A0FF), fontSize: 17, fontWeight: FontWeight.w800, height: 1.3),
@@ -460,14 +485,44 @@ class _ChatScreenState extends State<ChatScreen> {
                                     ),
                                   ),
                                 if (!message.isUser && !message.isError)
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: IconButton(
-                                      visualDensity: VisualDensity.compact,
-                                      tooltip: 'Read response aloud',
-                                      onPressed: () => _speak(message.text),
-                                      icon: const Icon(Icons.volume_up_outlined, size: 19),
-                                    ),
+                                  Wrap(
+                                    alignment: WrapAlignment.end,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    spacing: 2,
+                                    children: [
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: 'Read response aloud',
+                                        onPressed: () => _speak(message.text),
+                                        icon: const Icon(Icons.volume_up_outlined, size: 19),
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: 'Like response',
+                                        onPressed: () => _submitResponseFeedback(message.text, 'like'),
+                                        icon: const Icon(Icons.thumb_up_alt_outlined, size: 18),
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: 'Dislike response',
+                                        onPressed: () => _submitResponseFeedback(message.text, 'dislike'),
+                                        icon: const Icon(Icons.thumb_down_alt_outlined, size: 18),
+                                      ),
+                                      PopupMenuButton<String>(
+                                        tooltip: 'More response actions',
+                                        icon: const Icon(Icons.more_horiz_rounded, size: 21),
+                                        onSelected: (action) {
+                                          if (action == 'copy') _copyResponse(message.text);
+                                          if (action == 'report') _reportResponse(message.text);
+                                          if (action == 'branch') _branchNewChat(message.text);
+                                        },
+                                        itemBuilder: (_) => const [
+                                          PopupMenuItem(value: 'copy', child: Text('Copy')),
+                                          PopupMenuItem(value: 'report', child: Text('Report')),
+                                          PopupMenuItem(value: 'branch', child: Text('Branch to new chat')),
+                                        ],
+                                      ),
+                                    ],
                                   ),
                               ],
                             ),
@@ -523,7 +578,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _sendMessage(),
                     decoration: InputDecoration(
-                      hintText: 'Message NEXORA...',
+                      hintText: 'Message NEXZIN...',
                       filled: true,
                       fillColor: const Color(0xFF14213A),
                       border: OutlineInputBorder(
@@ -559,7 +614,9 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 class _ThinkingIndicator extends StatefulWidget {
-  const _ThinkingIndicator();
+  const _ThinkingIndicator({this.searchingWeb = false});
+
+  final bool searchingWeb;
 
   @override
   State<_ThinkingIndicator> createState() => _ThinkingIndicatorState();
@@ -623,7 +680,7 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator>
           ),
           const SizedBox(height: 7),
           const Text(
-            'Thinking...',
+            searchingWeb ? 'Searching websites...' : 'Thinking...',
             style: TextStyle(
               color: Colors.white70,
               fontSize: 13,
