@@ -39,17 +39,19 @@ def extract_pdf_text(data: bytes) -> tuple[int, str, bool]:
         total = 0
         truncated = False
         for page in reader.pages:
+            page_text = (page.extract_text() or "").strip()
+            if not page_text:
+                continue
             remaining = MAX_EXTRACTED_CHARS - total
             if remaining <= 0:
+                truncated = True
                 break
-            page_text = (page.extract_text() or "").strip()
-            if page_text:
-                piece = page_text[:remaining]
-                chunks.append(piece)
-                total += len(piece)
-                if len(page_text) > remaining:
-                    truncated = True
-                    break
+            piece = page_text[:remaining]
+            chunks.append(piece)
+            total += len(piece)
+            if len(page_text) > remaining:
+                truncated = True
+                break
         return page_count, "\n\n".join(chunks), truncated
     except ValueError:
         raise
