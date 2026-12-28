@@ -161,6 +161,29 @@ void main() {
       service.close();
     });
 
+    test('shows safe server error detail instead of a generic error', () async {
+      final service = ChatService(
+        client: _FakeClient(
+          502,
+          jsonEncode({'detail': 'The AI service could not complete this request.'}),
+        ),
+        baseUrl: 'https://api.example.test',
+        tokenProvider: () async => 'token',
+      );
+
+      await expectLater(
+        service.sendMessages([
+          {'role': 'user', 'content': 'Hello'}
+        ]),
+        throwsA(isA<Exception>().having(
+          (error) => error.toString(),
+          'message',
+          contains('The AI service could not complete this request.'),
+        )),
+      );
+      service.close();
+    });
+
     test('rejects messages beyond the API size limit before sending',
         () async {
       final client = _FakeClient(200, '{}');
