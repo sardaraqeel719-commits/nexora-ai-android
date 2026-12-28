@@ -723,11 +723,47 @@ def test_feedback_endpoint_increments_daily_counters_without_storing_individual_
     assert disliked.json() == {"status": "recorded"}
     assert len(writes) == 2
     assert all(merge for _, merge in writes)
-    assert writes[0][0]["likes"] == Increment(1)
-    assert writes[0][0]["dislikes"] == Increment(0)
-    assert writes[1][0]["likes"] == Increment(0)
-    assert writes[1][0]["dislikes"] == Increment(1)
+    assert isinstance(writes[0][0]["likes"], Increment) and writes[0][0]["likes"]._value == 1
+    assert isinstance(writes[0][0]["dislikes"], Increment) and writes[0][0]["dislikes"]._value == 0
+    assert isinstance(writes[1][0]["likes"], Increment) and writes[1][0]["likes"]._value == 0
+    assert isinstance(writes[1][0]["dislikes"], Increment) and writes[1][0]["dislikes"]._value == 1
     assert all("user_email" not in payload and "user_id" not in payload for payload, _ in writes)
+
+
+def test_admin_users_endpoint_limits_firestore_reads_to_100(monkeypatch, tmp_path):
+    import firestore_store
+    requested_limits = []
+
+    class FakeDocument:
+        def __init__(self, index):
+            self.id = str(index)
+        def to_dict(self):
+            return {"email": f"user{self.id}@example.com", "created_at": self.id}
+
+    class FakeCollection:
+        def limit(self, amount):
+            requested_limits.append(amount)
+            return self
+        def stream(self):
+            return [FakeDocument(index) for index in range(100)]
+
+    class FakeFirestore:
+        def collection(self, name):
+            assert name == "users"
+            return FakeCollection()
+
+    monkeypatch.setattr(firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(firestore_store, "get_firebase_app", lambda: object())
+    monkeypatch.setattr(firestore_store, "get_firestore_client", lambda: FakeFirestore())
+
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.get("/v1/admin/users", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 100
+    assert len(response.json()["users"]) == 100
+    assert requested_limits == [100]
 
 
 def test_admin_feedback_summary_reads_only_today_counter_document(monkeypatch, tmp_path):
