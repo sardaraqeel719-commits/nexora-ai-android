@@ -688,19 +688,24 @@ def test_feedback_endpoint_requires_authentication():
     assert response.status_code == 401
 
 
-def test_feedback_endpoint_records_like_and_dislike(monkeypatch, tmp_path):
+def test_feedback_endpoint_increments_daily_counters_without_storing_individual_feedback(monkeypatch, tmp_path):
     import firestore_store
+    from google.cloud.firestore_v1 import Increment
 
-    records = []
+    writes = []
+
+    class FakeDocument:
+        def set(self, payload, merge=False):
+            writes.append((payload, merge))
 
     class FakeCollection:
-        def add(self, payload):
-            records.append(payload)
-            return ("feedback", str(len(records)))
+        def document(self, day):
+            assert len(day) == 10
+            return FakeDocument()
 
     class FakeFirestore:
         def collection(self, name):
-            assert name == "chat_feedback"
+            assert name == "chat_feedback_daily"
             return FakeCollection()
 
     monkeypatch.setattr(firestore_store, "firestore_enabled", lambda: True)
@@ -716,11 +721,97 @@ def test_feedback_endpoint_records_like_and_dislike(monkeypatch, tmp_path):
     assert liked.json() == {"status": "recorded"}
     assert disliked.status_code == 200
     assert disliked.json() == {"status": "recorded"}
-    assert [item["rating"] for item in records] == ["like", "dislike"]
-    assert all(item["user_id"] == "1" for item in records)
-    assert all(item["user_email"] == "chat@example.com" for item in records)
-    assert all(item["day"] for item in records)
-    assert all(item["created_at"] for item in records)
+    assert len(writes) == 2
+    assert all(merge for _, merge in writes)
+    assert isinstance(writes[0][0]["likes"], Increment) and writes[0][0]["likes"]._value == 1
+    assert isinstance(writes[0][0]["dislikes"], Increment) and writes[0][0]["dislikes"]._value == 0
+    assert isinstance(writes[1][0]["likes"], Increment) and writes[1][0]["likes"]._value == 0
+    assert isinstance(writes[1][0]["dislikes"], Increment) and writes[1][0]["dislikes"]._value == 1
+    assert all("user_email" not in payload and "user_id" not in payload for payload, _ in writes)
+
+
+def test_admin_users_endpoint_limits_firestore_reads_to_100(monkeypatch, tmp_path):
+    import firestore_store
+    requested_limits = []
+
+    class FakeDocument:
+        def __init__(self, index):
+            self.id = str(index)
+        def to_dict(self):
+            return {"email": f"user{self.id}@example.com", "created_at": self.id}
+
+    class FakeCollection:
+        def limit(self, amount):
+            requested_limits.append(amount)
+            return self
+        def stream(self):
+            return [FakeDocument(index) for index in range(100)]
+
+    class FakeFirestore:
+        def collection(self, name):
+            assert name == "users"
+            return FakeCollection()
+
+    monkeypatch.setattr(firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(firestore_store, "get_firebase_app", lambda: object())
+    monkeypatch.setattr(firestore_store, "get_firestore_client", lambda: FakeFirestore())
+    import admin
+    from auth import UserResponse
+    monkeypatch.setitem(
+        main.app.dependency_overrides,
+        admin.require_admin,
+        lambda: UserResponse(id=1, email="chat@example.com"),
+    )
+
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.get("/v1/admin/users", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 100
+    assert len(response.json()["users"]) == 100
+    assert requested_limits == [100]
+
+
+def test_admin_feedback_summary_reads_only_today_counter_document(monkeypatch, tmp_path):
+    import firestore_store
+    from datetime import datetime, timedelta, timezone
+
+    today = (datetime.now(timezone.utc) + timedelta(hours=5)).date().isoformat()
+    calls = []
+
+    class FakeSnapshot:
+        exists = True
+        def to_dict(self):
+            return {"likes": 4, "dislikes": 2}
+
+    class FakeDocument:
+        def get(self):
+            calls.append(today)
+            return FakeSnapshot()
+
+    class FakeCollection:
+        def document(self, day):
+            assert day == today
+            return FakeDocument()
+
+    class FakeFirestore:
+        def collection(self, name):
+            assert name == "chat_feedback_daily"
+            return FakeCollection()
+
+    monkeypatch.setattr(firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(firestore_store, "get_firebase_app", lambda: object())
+    monkeypatch.setattr(firestore_store, "get_firestore_client", lambda: FakeFirestore())
+    monkeypatch.setattr("admin.ADMIN_EMAILS", {"chat@example.com"})
+
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.get("/v1/admin/feedback", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"date": today, "likes": 4, "dislikes": 2}
+    assert calls == [today]
 
 
 def test_feedback_endpoint_rejects_invalid_rating(monkeypatch, tmp_path):

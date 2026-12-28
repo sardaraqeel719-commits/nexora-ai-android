@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from firebase_admin import messaging
+from google.cloud.firestore_v1 import Increment
 
 import firestore_store
 from auth import UserResponse, get_current_user
@@ -58,7 +59,7 @@ def register_device_token(
 def admin_list_users(_: UserResponse = Depends(require_admin)):
     db = _db()
     users = []
-    for document in db.collection("users").stream():
+    for document in db.collection("users").limit(100).stream():
         profile = document.to_dict() or {}
         email = str(profile.get("email") or "").strip()
         if not email:
@@ -71,7 +72,7 @@ def admin_list_users(_: UserResponse = Depends(require_admin)):
             "created_at": profile.get("created_at"),
         })
     users.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
-    return {"users": users, "total": len(users)}
+    return {"users": users, "total": len(users), "limit": 100}
 
 
 @router.post("/v1/admin/notifications")
@@ -133,13 +134,15 @@ def submit_chat_feedback(
 ):
     db = _db()
     now = datetime.now(timezone.utc)
-    db.collection("chat_feedback").add({
-        "user_id": str(user.id),
-        "user_email": user.email.strip().lower(),
-        "rating": payload.rating,
-        "day": (now + timedelta(hours=5)).date().isoformat(),
-        "created_at": now.isoformat(),
-    })
+    day = (now + timedelta(hours=5)).date().isoformat()
+    counter = db.collection("chat_feedback_daily").document(day)
+    field = "likes" if payload.rating == "like" else "dislikes"
+    counter.set({
+        "date": day,
+        "likes": Increment(1) if field == "likes" else Increment(0),
+        "dislikes": Increment(1) if field == "dislikes" else Increment(0),
+        "updated_at": now.isoformat(),
+    }, merge=True)
     return {"status": "recorded"}
 
 
@@ -163,31 +166,15 @@ def report_chat_response(
 @router.get("/v1/admin/feedback")
 def admin_feedback_summary(
     _: UserResponse = Depends(require_admin),
-    days: int = 3650,
 ):
-    if days < 1 or days > 3650:
-        raise HTTPException(status_code=422, detail="Days must be between 1 and 3650.")
     db = _db()
-    start = (datetime.now(timezone.utc) + timedelta(hours=5)).date() - timedelta(days=days - 1)
-    totals = {}
-    for offset in range(days):
-        day = (start + timedelta(days=offset)).isoformat()
-        totals[day] = {"date": day, "likes": 0, "dislikes": 0}
-    unique_users = {day: {"like": set(), "dislike": set()} for day in totals}
-    for document in db.collection("chat_feedback").stream():
-        item = document.to_dict() or {}
-        day = str(item.get("day") or "")
-        rating = item.get("rating")
-        if day not in totals or rating not in ("like", "dislike"):
-            continue
-        unique_users[day][rating].add(str(item.get("user_id") or document.id))
-    for day, ratings in unique_users.items():
-        totals[day]["likes"] = len(ratings["like"])
-        totals[day]["dislikes"] = len(ratings["dislike"])
+    today = (datetime.now(timezone.utc) + timedelta(hours=5)).date().isoformat()
+    snapshot = db.collection("chat_feedback_daily").document(today).get()
+    data = snapshot.to_dict() if snapshot.exists else {}
     return {
-        "days": list(totals.values()),
-        "total_likes": sum(item["likes"] for item in totals.values()),
-        "total_dislikes": sum(item["dislikes"] for item in totals.values()),
+        "date": today,
+        "likes": int((data or {}).get("likes", 0)),
+        "dislikes": int((data or {}).get("dislikes", 0)),
     }
 
 
