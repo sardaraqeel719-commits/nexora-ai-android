@@ -171,7 +171,7 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
                 ),
                 SizedBox(height: 6),
                 Text(
-                  'High-quality AI image generation • 1024 × 1024 resolution • Free daily usage limit. Pollinations is no longer used.',
+                  'High-quality AI image generation • 1024 × 1024 resolution • Free daily usage limit.',
                   style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
                 ),
               ],
