@@ -597,3 +597,13 @@ def test_chat_stream_emits_incremental_markdown_tokens(monkeypatch, tmp_path):
     assert '"type": "delta"' in response.text
     assert "## Hello" in response.text
     assert '"type": "done"' in response.text
+
+
+
+def test_auto_search_requires_live_fact_or_explicit_research():
+    assert main._should_auto_search("Find unique brand names for an AI app")
+    assert main._should_auto_search("Please search the web for current AI news")
+    assert main._should_auto_search("آج کی تازہ ترین خبریں بتائیں")
+    assert not main._should_auto_search("Write me a short poem about friendship")
+    assert not main._should_auto_search("مجھے دوستی پر شاعری لکھ کر دو")
+    assert not main._should_auto_search("Tell me a fun fact", enabled=False)
