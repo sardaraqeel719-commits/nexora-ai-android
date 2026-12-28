@@ -118,7 +118,7 @@ class PollinationsAuthService {
         '<!doctype html><html><head><meta name="viewport" '
         'content="width=device-width, initial-scale=1"></head>'
         '<body style="font-family:sans-serif;text-align:center;padding:32px">'
-        '<h3>NEXORA AI</h3><p>You can return to the app now.</p>'
+        '<h3>NEXZIN AI</h3><p>You can return to the app now.</p>'
         '</body></html>',
       );
       await request.response.close();
