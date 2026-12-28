@@ -9,6 +9,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../services/chat_history_service.dart';
 import '../services/chat_service.dart';
+import 'text_to_voice_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -776,6 +777,21 @@ class _ChatScreenState extends State<ChatScreen> {
                                 Icon(Icons.image_outlined, size: 20),
                                 SizedBox(width: 10),
                                 Text('Image (JPG/PNG/WEBP)'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'text_to_voice',
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const TextToVoiceScreen(),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.record_voice_over_outlined, size: 20),
+                                SizedBox(width: 10),
+                                Text('Text to Voice'),
                               ],
                             ),
                           ),
