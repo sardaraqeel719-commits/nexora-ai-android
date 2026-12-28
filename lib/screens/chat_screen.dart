@@ -257,7 +257,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 'role': message.isUser ? 'user' : 'assistant',
                 'content': message.text,
               })
-          .toList(growable: false);
+          .toList(growable: true);
       if (_attachedPdfText != null && requestMessages.isNotEmpty) {
         final lastUserIndex = requestMessages.lastIndexWhere(
           (message) => message['role'] == 'user',
