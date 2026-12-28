@@ -126,9 +126,11 @@ class _TextToVoiceScreenState extends State<TextToVoiceScreen> {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final pasted = data?.text;
     if (pasted == null || pasted.isEmpty || !mounted) return;
-    _controller
-      ..text = pasted
-      ..selection = TextSelection.collapsed(offset: pasted.length);
+    setState(() {
+      _controller
+        ..text = pasted
+        ..selection = TextSelection.collapsed(offset: pasted.length);
+    });
   }
 
   @override
