@@ -485,7 +485,10 @@ class _ChatScreenState extends State<ChatScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 if (message.isUser || message.isError)
-                                  SelectableText(message.text)
+                                  SelectableText(
+                                    message.text,
+                                    style: TextStyle(fontSize: widget.preserveToolLayout ? 14 : 16, color: Colors.white),
+                                  )
                                 else
                                   MarkdownBody(
                                     data: message.text,
@@ -558,6 +561,14 @@ class _ChatScreenState extends State<ChatScreen> {
                       },
                     ),
         ),
+        if (_usageLabel != null && !widget.preserveToolLayout)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(_usageLabel!, style: const TextStyle(fontSize: 10, color: Colors.white60)),
+            ),
+          ),
         SafeArea(
           top: false,
           child: Padding(
