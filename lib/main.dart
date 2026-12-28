@@ -167,6 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _activeConversationId;
   String? _pendingPrompt;
   int _chatInstance = 0;
+  bool _mathAssistantMode = false;
   final TextEditingController _promptController = TextEditingController();
 
   @override
@@ -180,6 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _activeConversationId = id;
       _selectedIndex = 1;
+      _mathAssistantMode = false;
     });
   }
 
@@ -187,10 +189,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _startChatWithPrompt('');
   }
 
-  void _startChatWithPrompt(String prompt) {
+  void _startChatWithPrompt(String prompt, {bool mathAssistant = false}) {
     setState(() {
       _activeConversationId = null;
       _pendingPrompt = prompt.trim();
+      _mathAssistantMode = mathAssistant;
       _promptController.clear();
       _chatInstance++;
       _selectedIndex = 1;
@@ -240,6 +243,7 @@ class _HomeScreenState extends State<HomeScreen> {
               key: ValueKey(_activeConversationId ?? 'new-chat-$_chatInstance'),
               conversationId: _activeConversationId,
               initialPrompt: _pendingPrompt,
+              preserveToolLayout: _mathAssistantMode,
               onConversationChanged: (id) {
                 if (id == null) _startNewChat();
               },
@@ -399,6 +403,8 @@ class _HomeScreenState extends State<HomeScreen> {
           Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => const ImageGenerationScreen(),
           ));
+        } else if (title == 'Math Solver') {
+          _startChatWithPrompt(prompt, mathAssistant: true);
         } else {
           _startChatWithPrompt(prompt);
         }
