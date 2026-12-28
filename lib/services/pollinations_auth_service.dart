@@ -177,6 +177,29 @@ class PollinationsAuthService {
         throw StateError('Pollinations returned an invalid user access token.');
       }
 
+      // Fail closed: never keep or use a key unless Pollinations confirms it
+      // can spend Quest Pollen only. A small budget is not a hard billing cap.
+      final keyInfoResponse = await _client
+          .get(
+            Uri.https('gen.pollinations.ai', '/account/key'),
+            headers: {'Authorization': 'Bearer $accessToken'},
+          )
+          .timeout(const Duration(seconds: 20));
+      if (keyInfoResponse.statusCode != HttpStatus.ok) {
+        throw StateError(
+          'Could not verify Quest-only permission. The key was not saved; '
+          'please revoke it in Pollinations and try again.',
+        );
+      }
+      final keyInfo = jsonDecode(keyInfoResponse.body);
+      if (keyInfo is! Map || keyInfo['questPollenOnly'] != true) {
+        throw StateError(
+          'Pollinations did not confirm Quest-only access. The key was not '
+          'saved or used, to protect your paid balance. Revoke this key in '
+          'Pollinations and reconnect only if Quest-only access is available.',
+        );
+      }
+
       final expiresIn = int.tryParse(payload['expires_in']?.toString() ?? '') ??
           const Duration(days: 7).inSeconds;
       final expiry = DateTime.now()
