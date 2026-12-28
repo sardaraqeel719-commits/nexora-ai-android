@@ -265,8 +265,8 @@ class _ChatScreenState extends State<ChatScreen> {
         );
         if (lastUserIndex >= 0) {
           requestMessages[lastUserIndex]['content'] =
-              'Attached PDF: ${_attachedPdfName ?? 'document.pdf'}\\n'
-              'Extracted document text:\\n$documentContext\\n\\n'
+              'Attached PDF: ${_attachedPdfName ?? 'document.pdf'}\n'
+              'Extracted document text:\n$documentContext\n\n'
               'User question: $prompt';
         }
       }
