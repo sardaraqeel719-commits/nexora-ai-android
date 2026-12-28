@@ -24,7 +24,7 @@ class NexoraApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'NEXORA AI',
+      title: 'NEXZIN AI',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -120,7 +120,7 @@ class _NexoraSplash extends StatelessWidget {
               ),
               const SizedBox(height: 28),
               const Text(
-                'NEXORA AI',
+                'NEXZIN AI',
                 style: TextStyle(
                   fontSize: 27,
                   letterSpacing: 3.2,
@@ -206,7 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Icon(Icons.auto_awesome, color: Color(0xFF91A9FF)),
             SizedBox(width: 10),
-            Text('NEXORA AI', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text('NEXZIN AI', style: TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
         actions: [
