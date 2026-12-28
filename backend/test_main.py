@@ -679,3 +679,66 @@ def test_image_generation_uses_server_side_cloudflare_token(monkeypatch, tmp_pat
     assert captured["files"]["prompt"][1] == "A photorealistic forest at sunrise"
     assert captured["files"]["width"][1] == "1024"
     assert captured["files"]["height"][1] == "1024"
+
+
+
+def test_feedback_endpoint_requires_authentication():
+    with TestClient(main.app) as client:
+        response = client.post("/v1/feedback", json={"rating": "like"})
+    assert response.status_code == 401
+
+
+def test_feedback_endpoint_records_like_and_dislike(monkeypatch, tmp_path):
+    import firestore_store
+
+    records = []
+
+    class FakeCollection:
+        def add(self, payload):
+            records.append(payload)
+            return ("feedback", str(len(records)))
+
+    class FakeFirestore:
+        def collection(self, name):
+            assert name == "chat_feedback"
+            return FakeCollection()
+
+    monkeypatch.setattr(firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(firestore_store, "get_firebase_app", lambda: object())
+    monkeypatch.setattr(firestore_store, "get_firestore_client", lambda: FakeFirestore())
+
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        liked = client.post("/v1/feedback", json={"rating": "like"}, headers=headers)
+        disliked = client.post("/v1/feedback", json={"rating": "dislike"}, headers=headers)
+
+    assert liked.status_code == 200
+    assert liked.json() == {"status": "recorded"}
+    assert disliked.status_code == 200
+    assert disliked.json() == {"status": "recorded"}
+    assert [item["rating"] for item in records] == ["like", "dislike"]
+    assert all(item["user_id"] == "1" for item in records)
+    assert all(item["user_email"] == "chat@example.com" for item in records)
+    assert all(item["day"] for item in records)
+    assert all(item["created_at"] for item in records)
+
+
+def test_feedback_endpoint_rejects_invalid_rating(monkeypatch, tmp_path):
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/feedback", json={"rating": "neutral"}, headers=headers
+        )
+    assert response.status_code == 422
+
+
+def test_feedback_endpoint_reports_storage_unavailable(monkeypatch, tmp_path):
+    import firestore_store
+
+    monkeypatch.setattr(firestore_store, "firestore_enabled", lambda: False)
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/feedback", json={"rating": "like"}, headers=headers
+        )
+    assert response.status_code == 503
