@@ -367,7 +367,7 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          const Text(
+          Text(
             _isPollinationsConnected
                 ? 'Quest-only image generation • Uses available Quest credits; paid balance is blocked.'
                 : 'Free image generation • Up to 768px • One image every 45 seconds per IP.',
@@ -431,21 +431,21 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
             if (_imageUrl != null)
               Row(
                 children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _copyImageLink,
-                    icon: const Icon(Icons.copy_rounded),
-                    label: const Text('Copy Image Link'),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _copyImageLink,
+                      icon: const Icon(Icons.copy_rounded),
+                      label: const Text('Copy Image Link'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: _openImage,
-                    icon: const Icon(Icons.open_in_new),
-                    label: const Text('Open Image'),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: _openImage,
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('Open Image'),
+                    ),
                   ),
-                ),
                 ],
               ),
           ],
