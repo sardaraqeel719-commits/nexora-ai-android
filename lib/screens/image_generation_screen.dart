@@ -186,6 +186,9 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
           }
         } catch (_) {}
         if (response.statusCode == 429) _startRetryCountdown(30);
+        if (response.statusCode == 404 || detail.toLowerCase() == 'not found') {
+          detail = 'The image service update is not active on the server yet. Please try again after the backend update.';
+        }
         throw Exception(detail);
       }
 
@@ -352,7 +355,7 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
           Text(
             _isPollinationsConnected
                 ? 'Quest-only image generation • Uses available Quest credits; paid balance is blocked.'
-                : 'Free FLUX image generation • Photorealistic prompt-based images • Free daily allowance applies.',
+                : 'Free high-quality FLUX.2 image generation • 1024 × 1024 images • Free daily allowance applies.',
             style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4),
           ),
           const Text(
