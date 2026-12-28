@@ -241,10 +241,9 @@ class _HomeScreenState extends State<HomeScreen> {
               conversationId: _activeConversationId,
               initialPrompt: _pendingPrompt,
               onConversationChanged: (id) {
-                if (id == null) {
-                  _startNewChat();
-                }
+                if (id == null) _startNewChat();
               },
+              onBranchNewChat: _startChatWithPrompt,
             ),
             _buildTools(),
             HistoryScreen(
