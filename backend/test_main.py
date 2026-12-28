@@ -742,3 +742,27 @@ def test_feedback_endpoint_reports_storage_unavailable(monkeypatch, tmp_path):
             "/v1/feedback", json={"rating": "like"}, headers=headers
         )
     assert response.status_code == 503
+
+
+
+def test_study_mode_instructions_allow_detailed_academic_answers_and_visuals():
+    instructions = main._mode_instructions("study")
+    assert "Do not apply the ordinary chat 1-3 sentence limit" in instructions
+    assert "charts" in instructions
+    assert "worked examples" in instructions
+
+
+def test_ordinary_chat_mode_instructions_keep_answers_concise_and_plain():
+    instructions = main._mode_instructions("chat")
+    assert "usually 1-3 sentences" in instructions
+    assert "Do not create charts" in instructions
+
+
+def test_chat_request_defaults_to_ordinary_chat_and_accepts_study_mode():
+    ordinary = main.ChatRequest(messages=[{"role": "user", "content": "Hello"}])
+    study = main.ChatRequest(
+        messages=[{"role": "user", "content": "Explain photosynthesis"}],
+        mode="study",
+    )
+    assert ordinary.mode == "chat"
+    assert study.mode == "study"
