@@ -131,18 +131,24 @@ class _AdminScreenState extends State<AdminScreen> {
     final body = TextEditingController();
     final name = (user['name'] ?? 'user').toString();
     final userId = int.tryParse(user['id']?.toString() ?? '');
-    if (userId == null) return;
+    if (userId == null) {
+      title.dispose();
+      body.dispose();
+      return;
+    }
     final shouldSend = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('Notify $name'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: title, maxLength: 100, decoration: const InputDecoration(labelText: 'Notification title')),
-            const SizedBox(height: 10),
-            TextField(controller: body, maxLength: 1000, minLines: 2, maxLines: 5, decoration: const InputDecoration(labelText: 'Message')),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: title, maxLength: 100, decoration: const InputDecoration(labelText: 'Notification title')),
+              const SizedBox(height: 10),
+              TextField(controller: body, maxLength: 1000, minLines: 2, maxLines: 5, decoration: const InputDecoration(labelText: 'Message')),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
@@ -252,8 +258,6 @@ class _AdminScreenState extends State<AdminScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 22),
-
             const SizedBox(height: 22),
             Container(
               padding: const EdgeInsets.all(16),
