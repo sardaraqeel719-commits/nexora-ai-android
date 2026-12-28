@@ -234,7 +234,7 @@ class ChatService {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',
       },
-      body: jsonEncode({'response': response}),
+      body: jsonEncode({'response': response.length > 8000 ? response.substring(0, 8000) : response}),
     ).timeout(const Duration(seconds: 20));
     _decode(result);
   }
