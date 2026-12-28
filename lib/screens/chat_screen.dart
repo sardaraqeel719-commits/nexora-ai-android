@@ -272,9 +272,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 : document.length;
             chunks.add(document.substring(offset, end));
           }
-          final prefix = <Map<String, String>>[];
+          final documentMessages = <Map<String, String>>[];
           for (var i = 0; i < chunks.length; i++) {
-            prefix.add({
+            documentMessages.add({
               'role': 'user',
               'content': 'Attached PDF: ${_attachedPdfName ?? 'document.pdf'} '
                   '(part ${i + 1} of ${chunks.length}). '
@@ -282,13 +282,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   '${chunks[i]}',
             });
           }
-          prefix.last['content'] = '${prefix.last['content']}\n\n'
-              'After considering all PDF sections, answer this user question: $prompt';
+          documentMessages.add({
+            'role': 'user',
+            'content': 'I have provided all ${chunks.length} parts of the attached PDF. '
+                'Consider the complete document and answer this question: $prompt',
+          });
           requestMessages
             ..removeAt(lastUserIndex)
-            ..insertAll(lastUserIndex, prefix);
-          if (requestMessages.length > 24) {
-            throw Exception('This PDF is too large to fit safely with the recent conversation. Start a new chat and attach the PDF again.');
+            ..insertAll(lastUserIndex, documentMessages);
+          // Keep every PDF section and the latest question. Drop only the
+          // oldest chat history if the 24-message API limit would be exceeded.
+          while (requestMessages.length > 24) {
+            requestMessages.removeAt(0);
           }
         }
       }
