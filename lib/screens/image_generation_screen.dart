@@ -106,23 +106,30 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
     final prompt = _controller.text.trim();
     if (prompt.length < 3 || _isLoading || _retrySeconds > 0) return;
 
-    // Keep the no-key Classic free route as the default. If the user has
-    // explicitly connected Pollinations, use their scoped key via an auth
-    // header; never place that key in a URL or shareable link.
-    final accessToken = await _pollinationsAuth.validAccessToken;
-    final encodedPrompt = Uri.encodeComponent(prompt);
-    final url = accessToken == null
-        ? 'https://image.pollinations.ai/prompt/$encodedPrompt?width=768&height=768'
-        : 'https://gen.pollinations.ai/image/$encodedPrompt?model=black-forest-labs/flux.1-schnell&width=768&height=768';
-
     setState(() {
       _isLoading = true;
       _errorMessage = null;
       _imageBytes = null;
-      _imageUrl = accessToken == null ? url : null;
+      _imageUrl = null;
     });
 
     try {
+      // Keep the no-key Classic free route as the default. Only use a scoped
+      // Pollinations key after the user explicitly connects their account.
+      final accessToken = await _pollinationsAuth.validAccessToken;
+      if (accessToken == null && _isPollinationsConnected && mounted) {
+        setState(() => _isPollinationsConnected = false);
+      }
+
+      final encodedPrompt = Uri.encodeComponent(prompt);
+      final url = accessToken == null
+          ? 'https://image.pollinations.ai/prompt/$encodedPrompt?width=768&height=768'
+          : 'https://gen.pollinations.ai/image/$encodedPrompt?model=black-forest-labs/flux.1-schnell&width=768&height=768';
+
+      if (mounted) {
+        setState(() => _imageUrl = accessToken == null ? url : null);
+      }
+
       final response = await http
           .get(
             Uri.parse(url),
@@ -147,17 +154,19 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
       var serviceMessage = '';
       if (contentType.contains('application/json') ||
           contentType.contains('text/plain')) {
-        final body = response.body;
         try {
-          final decoded = jsonDecode(body);
+          final decoded = jsonDecode(response.body);
           if (decoded is Map) {
-            serviceMessage = (decoded['message'] ?? decoded['error'] ?? '')
+            serviceMessage = (decoded['message'] ??
+                    decoded['error_description'] ??
+                    decoded['error'] ??
+                    '')
                 .toString();
           } else {
-            serviceMessage = body;
+            serviceMessage = response.body;
           }
         } catch (_) {
-          serviceMessage = body;
+          serviceMessage = response.body;
         }
       }
 
@@ -179,14 +188,16 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
                 'This Pollinations model is not allowed by the permissions you approved. Reconnect and review the image permission.';
           });
         }
-      } else if (response.statusCode == 402 ||
-          response.statusCode == 429 ||
-          serviceMessage.toLowerCase().contains('free_limit')) {
+      } else if (response.statusCode == 429 ||
+          (accessToken == null &&
+              (response.statusCode == 402 ||
+                  serviceMessage.toLowerCase().contains('free_limit')))) {
         if (mounted) {
           setState(() {
             _isLoading = false;
-            _errorMessage =
-                'Free image limit reached. Please wait before generating another image.';
+            _errorMessage = accessToken == null
+                ? 'Free image limit reached. Please wait before generating another image.'
+                : 'Pollinations is receiving requests too quickly. Please wait before trying again.';
           });
           _startRetryCountdown(retryValue ?? 45);
         }
@@ -197,7 +208,7 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
           setState(() {
             _isLoading = false;
             _errorMessage =
-                'The free image server is busy right now. Please try again shortly.';
+                'The image-generation server is busy right now. Please try again shortly.';
           });
           _startRetryCountdown(retryValue ?? 15);
         }
