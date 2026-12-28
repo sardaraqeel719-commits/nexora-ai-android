@@ -626,7 +626,7 @@ async def chat_stream(
                 except Exception:
                     logger.warning("Automatic web search timed out or failed; continuing without web context", exc_info=True)
 
-            explicit_detail = _is_explicit_detail_request(latest_user_message)
+            explicit_detail = payload.mode == "study" or _is_explicit_detail_request(latest_user_message)
             response_token_limit = 4000 if explicit_detail else 900
             stream = await client.chat.completions.create(
                 model=active_model,
