@@ -317,7 +317,7 @@ class _AdminScreenState extends State<AdminScreen> {
               )
             else
               ..._users.map((user) {
-                final name = (user['name'] ?? 'NEXORA user').toString();
+                final name = (user['name'] ?? 'NEXZIN user').toString();
                 final email = (user['email'] ?? '').toString();
                 final verified = user['verified'] == true;
                 return Card(
