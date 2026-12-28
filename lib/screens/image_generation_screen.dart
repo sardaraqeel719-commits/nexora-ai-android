@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/pollinations_auth_service.dart';
+
 class ImageGenerationScreen extends StatefulWidget {
   const ImageGenerationScreen({super.key});
 
@@ -16,6 +18,9 @@ class ImageGenerationScreen extends StatefulWidget {
 
 class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
   final _controller = TextEditingController();
+  final _pollinationsAuth = PollinationsAuthService();
+  bool _isConnectingPollinations = false;
+  bool _isPollinationsConnected = false;
   Uint8List? _imageBytes;
   String? _imageUrl;
   String? _errorMessage;
@@ -24,8 +29,57 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
   Timer? _retryTimer;
 
   @override
+  void initState() {
+    super.initState();
+    _restorePollinationsConnection();
+  }
+
+  Future<void> _restorePollinationsConnection() async {
+    try {
+      final token = await _pollinationsAuth.validAccessToken;
+      if (mounted) setState(() => _isPollinationsConnected = token != null);
+    } catch (_) {
+      if (mounted) setState(() => _isPollinationsConnected = false);
+    }
+  }
+
+  Future<void> _connectPollinations() async {
+    if (!_pollinationsAuth.isConfigured || _isConnectingPollinations) return;
+    setState(() => _isConnectingPollinations = true);
+    try {
+      await _pollinationsAuth.connect();
+      if (mounted) {
+        setState(() {
+          _isPollinationsConnected = true;
+          _errorMessage = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pollinations connected securely.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = error.toString().replaceFirst('Bad state: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _isConnectingPollinations = false);
+    }
+  }
+
+  Future<void> _disconnectPollinations() async {
+    await _pollinationsAuth.disconnect();
+    if (mounted) {
+      setState(() => _isPollinationsConnected = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pollinations disconnected.')),
+      );
+    }
+  }
+
+  @override
   void dispose() {
     _retryTimer?.cancel();
+    _pollinationsAuth.close();
     _controller.dispose();
     super.dispose();
   }
@@ -52,22 +106,31 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
     final prompt = _controller.text.trim();
     if (prompt.length < 3 || _isLoading || _retrySeconds > 0) return;
 
-    // Use the documented no-key Classic endpoint. The old implementation
-    // added an undocumented seed parameter and hid all HTTP failure details.
+    // Keep the no-key Classic free route as the default. If the user has
+    // explicitly connected Pollinations, use their scoped key via an auth
+    // header; never place that key in a URL or shareable link.
+    final accessToken = await _pollinationsAuth.validAccessToken;
     final encodedPrompt = Uri.encodeComponent(prompt);
-    final url =
-        'https://image.pollinations.ai/prompt/$encodedPrompt?width=768&height=768';
+    final url = accessToken == null
+        ? 'https://image.pollinations.ai/prompt/$encodedPrompt?width=768&height=768'
+        : 'https://gen.pollinations.ai/image/$encodedPrompt?model=black-forest-labs/flux.1-schnell&width=768&height=768';
 
     setState(() {
       _isLoading = true;
       _errorMessage = null;
       _imageBytes = null;
-      _imageUrl = url;
+      _imageUrl = accessToken == null ? url : null;
     });
 
     try {
       final response = await http
-          .get(Uri.parse(url), headers: const {'Accept': 'image/*'})
+          .get(
+            Uri.parse(url),
+            headers: {
+              'Accept': 'image/*',
+              if (accessToken != null) 'Authorization': 'Bearer $accessToken',
+            },
+          )
           .timeout(const Duration(seconds: 120));
 
       final contentType = response.headers['content-type'] ?? '';
@@ -100,7 +163,23 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
 
       final retryHeader = response.headers['retry-after'];
       final retryValue = retryHeader == null ? null : int.tryParse(retryHeader);
-      if (response.statusCode == 402 ||
+      if (response.statusCode == 402 && accessToken != null) {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _errorMessage =
+                'Pollinations balance or approved spending budget is insufficient. Check your Pollinations account before trying again.';
+          });
+        }
+      } else if (response.statusCode == 403 && accessToken != null) {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _errorMessage =
+                'This Pollinations model is not allowed by the permissions you approved. Reconnect and review the image permission.';
+          });
+        }
+      } else if (response.statusCode == 402 ||
           response.statusCode == 429 ||
           serviceMessage.toLowerCase().contains('free_limit')) {
         if (mounted) {
@@ -174,6 +253,67 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
           const Text(
             'Describe the image you want to create. Be specific about the subject, setting, lighting, and style.',
             style: TextStyle(color: Colors.white70, height: 1.45),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFF14213A),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Pollinations account',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    if (_isPollinationsConnected)
+                      const Icon(Icons.verified_rounded, color: Colors.greenAccent, size: 19),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _isPollinationsConnected
+                      ? 'Connected. Image requests use the budget and model permission you approved.'
+                      : 'Optional: connect your Pollinations account for additional image models. The free classic generator remains available without connecting.',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
+                ),
+                const SizedBox(height: 10),
+                if (_isPollinationsConnected)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _disconnectPollinations,
+                      icon: const Icon(Icons.link_off_rounded, size: 18),
+                      label: const Text('Disconnect'),
+                    ),
+                  )
+                else
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _isConnectingPollinations || !_pollinationsAuth.isConfigured
+                          ? null
+                          : _connectPollinations,
+                      icon: _isConnectingPollinations
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.link_rounded),
+                      label: Text(
+                        _isConnectingPollinations
+                            ? 'Connecting...'
+                            : _pollinationsAuth.isConfigured
+                                ? 'Connect Pollinations'
+                                : 'Pollinations setup pending',
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -266,7 +406,8 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            Row(
+            if (_imageUrl != null)
+              Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
