@@ -97,7 +97,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                 const SizedBox(height: 22),
                 const Text('Choose your experience', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 14),
-                _planCard('Free', '50 requests / day', 'Explore NEXORA AI with essential chat access.', plan == 'free'),
+                _planCard('Free', '50 requests / day', 'Explore NEXZIN AI with essential chat access.', plan == 'free'),
                 _planCard('Premium', '500 requests / day', 'Higher daily chat allowance for regular use.', plan == 'premium'),
                 _planCard('Pro', '2,000 requests / day', 'The highest current request allowance.', plan == 'pro'),
                 if (_error != null) Text(_error!, style: const TextStyle(color: Colors.orangeAccent)),
