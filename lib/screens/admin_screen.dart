@@ -41,7 +41,7 @@ class _AdminScreenState extends State<AdminScreen> {
       final users = await _auth.getAdminUsers();
       if (mounted) setState(() => _users = users);
       try {
-        final feedback = await _auth.getAdminFeedback(days: 30);
+        final feedback = await _auth.getAdminFeedback(days: 3650);
         if (mounted) setState(() => _feedback = feedback);
       } catch (_) {
         // User management remains available if feedback statistics are unavailable.
@@ -279,7 +279,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  const Text('Daily history (last 30 days)', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  const Text('Daily history', style: TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(height: 6),
                   ...((_feedback['days'] as List?) ?? const []).whereType<Map>().toList().reversed.take(30).map((day) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
