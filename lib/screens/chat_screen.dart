@@ -371,6 +371,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _queueStreamUpdate(String partialText) {
     _pendingStreamText = partialText;
+    if (_searchingWeb) _searchingWeb = false;
     if (_streamUpdateTimer?.isActive ?? false) return;
     _streamUpdateTimer = Timer(const Duration(milliseconds: 80), () {
       _streamUpdateTimer = null;
@@ -679,8 +680,8 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator>
             },
           ),
           const SizedBox(height: 7),
-          const Text(
-            searchingWeb ? 'Searching websites...' : 'Thinking...',
+          Text(
+            widget.searchingWeb ? 'Searching websites...' : 'Thinking...',
             style: TextStyle(
               color: Colors.white70,
               fontSize: 13,
