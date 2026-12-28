@@ -233,7 +233,7 @@ async def lifespan(_: FastAPI):
             await close()
 
 
-app = FastAPI(title="NEXORA AI API", version="0.5.0", lifespan=lifespan)
+app = FastAPI(title="NEXZIN AI API", version="0.5.0", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(conversations_router)
