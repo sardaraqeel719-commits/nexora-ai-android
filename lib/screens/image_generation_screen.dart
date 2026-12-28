@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -121,6 +122,35 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
         _isLoading = false;
         _errorMessage = error.toString().replaceFirst('Exception: ', '');
       });
+    }
+  }
+
+  Future<void> _downloadImage() async {
+    final bytes = _imageBytes;
+    if (bytes == null) return;
+    final isJpeg = bytes.length >= 3 &&
+        bytes[0] == 0xFF &&
+        bytes[1] == 0xD8 &&
+        bytes[2] == 0xFF;
+    final extension = isJpeg ? 'jpg' : 'png';
+    try {
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Save generated image',
+        fileName: 'nexora-ai-image.$extension',
+        type: FileType.custom,
+        allowedExtensions: [extension],
+        bytes: bytes,
+      );
+      if (!mounted || savedPath == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Image saved successfully.')),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save the image. Please try again.')),
+        );
+      }
     }
   }
 
@@ -273,6 +303,15 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _downloadImage,
+                icon: const Icon(Icons.download_rounded),
+                label: const Text('Download Image'),
+              ),
+            ),
+            const SizedBox(height: 8),
             if (_imageUrl != null)
               Row(
                 children: [
