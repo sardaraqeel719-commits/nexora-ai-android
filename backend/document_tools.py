@@ -131,7 +131,7 @@ def extract_word_text(data: bytes) -> tuple[str, bool]:
                         break
                 if truncated:
                     break
-        return "\\n".join(parts), truncated
+        return "\n".join(parts), truncated
     except ValueError:
         raise
     except Exception as exc:
@@ -148,6 +148,7 @@ async def extract_word(
     allowed_types = (
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/octet-stream",
+        "application/zip",
     )
     if not filename.lower().endswith(".docx") or file.content_type not in allowed_types:
         raise HTTPException(status_code=415, detail="Please upload a .docx Word document.")
