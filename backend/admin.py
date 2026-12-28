@@ -165,10 +165,10 @@ def report_chat_response(
 @router.get("/v1/admin/feedback")
 def admin_feedback_summary(
     _: UserResponse = Depends(require_admin),
-    days: int = 30,
+    days: int = 3650,
 ):
-    if days < 1 or days > 365:
-        raise HTTPException(status_code=422, detail="Days must be between 1 and 365.")
+    if days < 1 or days > 3650:
+        raise HTTPException(status_code=422, detail="Days must be between 1 and 3650.")
     db = _db()
     start = (datetime.now(timezone.utc) + timedelta(hours=5)).date() - timedelta(days=days - 1)
     totals = {}
