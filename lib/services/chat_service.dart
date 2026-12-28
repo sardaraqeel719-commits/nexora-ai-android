@@ -63,7 +63,7 @@ class ChatService {
     }
     final token = await _tokenProvider();
     if (token == null || token.isEmpty) {
-      throw Exception('Please sign in again to use NEXORA AI chat.');
+      throw Exception('Please sign in again to use NEXZIN AI chat.');
     }
     return token;
   }
