@@ -47,6 +47,22 @@ class ChatTurn(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatTurn] = Field(min_length=1, max_length=24)
+    mode: Literal["chat", "study"] = "chat"
+
+
+def _mode_instructions(mode: str) -> str:
+    if mode == "study":
+        return (
+            "STUDY ASSIST MODE: This is a dedicated academic learning session. "
+            "Give thorough, well-structured explanations with definitions, step-by-step reasoning, worked examples, and a concise recap when useful. "
+            "Do not apply the ordinary chat 1-3 sentence limit. Follow requested assignment length and academic format. "
+            "Use tables, equations, simple diagrams, or charts when they genuinely improve teaching or explain data; do not invent data. "
+            "For uploaded documents, consider every supplied section before answering and distinguish source content from your own explanation. "
+        )
+    return (
+        "ORDINARY CHAT MODE: Keep simple answers concise, usually 1-3 sentences, and expand only when asked. "
+        "Do not create charts, graphs, plots, Mermaid diagrams, ASCII diagrams, flowcharts, or visual data blocks; explain in readable plain text. "
+    )
 
 
 class ChatResponse(BaseModel):
@@ -445,8 +461,7 @@ async def chat(
             "If the user writes Urdu using Latin letters (Roman Urdu), treat it as Urdu and reply in natural Urdu script, not Indonesian, Malay, or Hindi. "
             "If the user writes in Urdu script, reply in Urdu script. If the user writes in English, reply in English. "
             "Never switch languages merely because a greeting or phrase resembles another language. "
-            "DEFAULT RESPONSE STYLE: Start with a simple, plain-language answer that an ordinary non-expert can understand. For a normal question, give only the direct answer in about 1-3 short sentences. Do not add background, definitions, examples, headings, bullet lists, tables, or technical terms unless needed. Do not give a full tutorial just because the topic is complex. Give extra detail, examples, or step-by-step instructions only when the user explicitly asks for detail, a full explanation, examples, or steps. If useful, end with one short offer to explain more. "
-            "NO VISUAL CHARTS: Never create charts, graphs, plots, Mermaid diagrams, ASCII diagrams, flowcharts, bar charts, pie charts, or visual data blocks. Explain comparisons and numbers using short, clear sentences or simple bullets only. Never substitute a chart-like text layout for a clear written answer. "
+            _mode_instructions(payload.mode) +
             "For factual and educational writing, prioritize accuracy over length and fluency. Never invent names, places, institutions, historical events, quotations, statistics, or geographic facts. "
             "If uncertain about a fact, omit it or clearly say it is uncertain instead of guessing. "
             "For essays, use a suitable title, introduction, organized headings, coherent paragraphs, and a complete conclusion. "
@@ -559,8 +574,7 @@ async def chat_stream(
         "If the user writes Urdu using Latin letters (Roman Urdu), treat it as Urdu and reply in natural Urdu script, not Indonesian, Malay, or Hindi. "
         "If the user writes in Urdu script, reply in Urdu script. If the user writes in English, reply in English. "
         "Never switch languages merely because a greeting or phrase resembles another language. "
-        "DEFAULT RESPONSE STYLE: Start with a simple, plain-language answer that an ordinary non-expert can understand. For a normal question, give only the direct answer in about 1-3 short sentences. Do not add background, definitions, examples, headings, bullet lists, tables, or technical terms unless needed. Do not give a full tutorial just because the topic is complex. Give extra detail, examples, or step-by-step instructions only when the user explicitly asks for detail, a full explanation, examples, or steps. If useful, end with one short offer to explain more. "
-        "NO VISUAL CHARTS: Never create charts, graphs, plots, Mermaid diagrams, ASCII diagrams, flowcharts, bar charts, pie charts, or visual data blocks. Explain comparisons and numbers using short, clear sentences or simple bullets only. Never substitute a chart-like text layout for a clear written answer. "
+        _mode_instructions(payload.mode) +
         "For factual and educational writing, prioritize accuracy over length and fluency. Never invent names, places, institutions, historical events, quotations, statistics, or geographic facts. "
         "If uncertain about a fact, omit it or clearly say it is uncertain instead of guessing. "
         "For essays, use a suitable title, introduction, organized headings, coherent paragraphs, and a complete conclusion. "
