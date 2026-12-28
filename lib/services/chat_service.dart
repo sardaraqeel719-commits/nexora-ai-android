@@ -100,18 +100,26 @@ class ChatService {
     );
   }
 
-  Future<Map<String, dynamic>> extractPdf(String filename, Uint8List bytes) async {
+  Future<Map<String, dynamic>> extractDocument(String filename, Uint8List bytes) async {
     if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
-      throw Exception('PDF size must be between 1 byte and 10 MB.');
+      throw Exception('Document size must be between 1 byte and 10 MB.');
+    }
+    final isWord = filename.toLowerCase().endsWith('.docx');
+    if (!isWord && !filename.toLowerCase().endsWith('.pdf')) {
+      throw Exception('Only PDF and DOCX documents are supported.');
     }
     final token = await _requireToken();
-    final request = http.MultipartRequest('POST', _endpoint('/v1/documents/extract'))
+    final endpoint = isWord ? '/v1/documents/extract-word' : '/v1/documents/extract';
+    final request = http.MultipartRequest('POST', _endpoint(endpoint))
       ..headers['Authorization'] = 'Bearer $token'
       ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
     final streamed = await _client.send(request).timeout(const Duration(seconds: 90));
     final response = await http.Response.fromStream(streamed);
     return _decode(response);
   }
+
+  Future<Map<String, dynamic>> extractPdf(String filename, Uint8List bytes) =>
+      extractDocument(filename, bytes);
 
   Future<List<Map<String, String>>> searchWeb(
     String query, {
