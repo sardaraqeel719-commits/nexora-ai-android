@@ -9,7 +9,7 @@ from auth import UserResponse, get_current_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-MODEL = "@cf/black-forest-labs/flux-1-schnell"
+MODEL = "@cf/black-forest-labs/flux-2-klein-9b"
 CLOUDFLARE_API = "https://api.cloudflare.com/client/v4"
 
 
@@ -33,11 +33,19 @@ async def generate_image(
 
     url = f"{CLOUDFLARE_API}/accounts/{account_id}/ai/run/{MODEL}"
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        # FLUX.2 Klein 9B requires multipart form data (not JSON).
+        # Keep image generation on Cloudflare's free daily allocation; never
+        # configure automatic paid overage or send credentials to the app.
+        form_data = {
+            "prompt": payload.prompt.strip(),
+            "width": "1024",
+            "height": "1024",
+        }
+        async with httpx.AsyncClient(timeout=90.0) as client:
             response = await client.post(
                 url,
                 headers={"Authorization": f"Bearer {api_token}"},
-                json={"prompt": payload.prompt.strip()},
+                files={key: (None, value) for key, value in form_data.items()},
             )
         if response.status_code == 429:
             raise HTTPException(
@@ -53,7 +61,7 @@ async def generate_image(
                 status_code=502,
                 detail="The image service returned an invalid image.",
             )
-        return {"image_base64": image, "model": "FLUX.1 Schnell"}
+        return {"image_base64": image, "model": "FLUX.2 Klein 9B"}
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:
