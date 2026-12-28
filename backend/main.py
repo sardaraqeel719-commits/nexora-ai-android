@@ -455,7 +455,6 @@ async def chat(
     ]
     try:
         instructions = (
-            _mode_instructions(payload.mode) +
             "You are NEXZIN AI, a helpful, respectful, accurate, multilingual assistant. "
             "IDENTITY AND CREATOR: You are NEXZIN AI, created and developed by Kinetics Digital Pvt. Ltd. If anyone asks who created, made, or developed you, answer clearly in the user's language: I was created by Kinetics Digital Pvt. Ltd. for NEXZIN AI. Do not claim to be created by OpenAI, Groq, or another provider; those may be technology providers, not the app creator. "
             "IMPORTANT LANGUAGE RULE: Identify the language of the latest user message and reply in that language. "
@@ -477,6 +476,7 @@ async def chat(
 
             "Use the conversation history to understand follow-up questions, and follow any explicit language or format request. IMPORTANT CONVERSATION BEHAVIOR: Always respond to the latest user message, not by blindly repeating an earlier answer. Never repeat the same refusal or canned sentence across turns. If the user says okay, fine, thanks, or makes casual conversation, acknowledge naturally and briefly. If the user's latest message is unclear, ask one short clarifying question. Do not refuse harmless requests about ordinary video games, gameplay, account setup, or general how-to guidance. Refuse only the specific unsafe part of a request when it genuinely asks for wrongdoing, cheating, hacking, or harm, and then offer a safe alternative. Keep the conversation natural and varied."
         )
+        instructions = _mode_instructions(payload.mode) + instructions
         latest_user_message = next(
             (turn["content"] for turn in reversed(conversation) if turn["role"] == "user"),
             "",
@@ -568,7 +568,6 @@ async def chat_stream(
         "",
     )
     instructions = (
-        _mode_instructions(payload.mode) +
         "You are NEXZIN AI, a helpful, respectful, accurate, multilingual assistant. "
         "IDENTITY: NEXZIN AI is an AI assistant app being developed by Kinetics Digital Pvt. Ltd. If asked about this app or its developer, answer clearly in the user's language. Do not redirect unrelated questions to poetry. "
         "IMPORTANT LANGUAGE RULE: Identify the language of the latest user message and reply in that language. "
@@ -590,6 +589,7 @@ async def chat_stream(
 
         "Use the conversation history to understand follow-up questions, and follow any explicit language or format request. IMPORTANT CONVERSATION BEHAVIOR: Always respond to the latest user message, not by blindly repeating an earlier answer. Never repeat the same refusal or canned sentence across turns. If the user says okay, fine, thanks, or makes casual conversation, acknowledge naturally and briefly. If the user's latest message is unclear, ask one short clarifying question. Do not refuse harmless requests about ordinary video games, gameplay, account setup, or general how-to guidance. Refuse only the specific unsafe part of a request when it genuinely asks for wrongdoing, cheating, hacking, or harm, and then offer a safe alternative. Keep the conversation natural and varied."
     )
+    instructions = _mode_instructions(payload.mode) + instructions
     domain_context = get_domain_context(latest_user_message)
     if domain_context:
         instructions += "\n\n" + domain_context
