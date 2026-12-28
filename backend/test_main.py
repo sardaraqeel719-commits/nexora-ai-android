@@ -32,6 +32,14 @@ def test_health_endpoint():
     assert response.json()["status"] == "ok"
 
 
+def test_deep_research_synthesis_prompt_does_not_trigger_duplicate_auto_search():
+    prompt = (
+        "Prepare a clear, structured research report about climate adaptation. "
+        "Use only supplied public sources and do not claim full-page verification."
+    )
+    assert main._should_auto_search(prompt, enabled=True) is False
+
+
 def test_web_search_requires_authentication():
     with TestClient(main.app) as client:
         response = client.post("/v1/search", json={"query": "latest science news"})
