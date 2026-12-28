@@ -124,7 +124,7 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
       final encodedPrompt = Uri.encodeComponent(prompt);
       final url = accessToken == null
           ? 'https://image.pollinations.ai/prompt/$encodedPrompt?width=768&height=768'
-          : 'https://gen.pollinations.ai/image/$encodedPrompt?model=black-forest-labs/flux.1-schnell&width=768&height=768';
+          : 'https://gen.pollinations.ai/image/$encodedPrompt?model=tongyi-mai/z-image-turbo&width=768&height=768';
 
       if (mounted) {
         setState(() => _imageUrl = accessToken == null ? url : null);
@@ -290,8 +290,8 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
                 const SizedBox(height: 6),
                 Text(
                   _isPollinationsConnected
-                      ? 'Connected. Image requests use the budget and model permission you approved.'
-                      : 'Optional: connect your Pollinations account for additional image models. The free classic generator remains available without connecting.',
+                      ? 'Connected with verified Quest-only access. Image requests cannot use your paid balance. If Quest credits run out, generation stops.'
+                      : 'Optional: connect Pollinations for Quest-funded image generation. Select Quest-only access on the approval screen. The app rejects the connection unless Quest-only access is verified; paid balance is not allowed. The free classic generator remains available without connecting.',
                   style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
                 ),
                 const SizedBox(height: 10),
