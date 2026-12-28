@@ -61,3 +61,31 @@ def test_extract_pdf_text_reports_when_character_limit_truncates(monkeypatch):
     assert pages == 1
     assert len(text) == document_tools.MAX_EXTRACTED_CHARS
     assert truncated is True
+
+
+
+def test_extract_pdf_text_reports_nonempty_pages_after_exact_limit(monkeypatch):
+    import document_tools
+
+    class FakePage:
+        def __init__(self, value):
+            self.value = value
+
+        def extract_text(self):
+            return self.value
+
+    class FakeReader:
+        is_encrypted = False
+
+        def __init__(self, *_args, **_kwargs):
+            self.pages = [
+                FakePage("x" * document_tools.MAX_EXTRACTED_CHARS),
+                FakePage("additional page text"),
+            ]
+
+    monkeypatch.setattr(document_tools, "PdfReader", FakeReader)
+    pages, text, truncated = document_tools.extract_pdf_text(b"%PDF-test")
+
+    assert pages == 2
+    assert len(text) == document_tools.MAX_EXTRACTED_CHARS
+    assert truncated is True
