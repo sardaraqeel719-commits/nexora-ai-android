@@ -100,7 +100,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
         padding: const EdgeInsets.all(18),
         children: [
           const Text(
-            'Translate naturally with NEXORA AI',
+            'Translate naturally with NEXZIN AI',
             style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -24,7 +25,7 @@ class NexoraApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'NEXORA AI',
+      title: 'NEXZIN AI',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -120,7 +121,7 @@ class _NexoraSplash extends StatelessWidget {
               ),
               const SizedBox(height: 28),
               const Text(
-                'NEXORA AI',
+                'NEXZIN AI',
                 style: TextStyle(
                   fontSize: 27,
                   letterSpacing: 3.2,
@@ -167,6 +168,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _activeConversationId;
   String? _pendingPrompt;
   int _chatInstance = 0;
+  bool _mathAssistantMode = false;
+  bool _studyAssistantMode = false;
   final TextEditingController _promptController = TextEditingController();
 
   @override
@@ -180,6 +183,8 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _activeConversationId = id;
       _selectedIndex = 1;
+      _mathAssistantMode = false;
+      _studyAssistantMode = false;
     });
   }
 
@@ -187,10 +192,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _startChatWithPrompt('');
   }
 
-  void _startChatWithPrompt(String prompt) {
+  void _startChatWithPrompt(String prompt, {bool mathAssistant = false, bool studyAssistant = false}) {
     setState(() {
       _activeConversationId = null;
       _pendingPrompt = prompt.trim();
+      _mathAssistantMode = mathAssistant;
+      _studyAssistantMode = studyAssistant;
       _promptController.clear();
       _chatInstance++;
       _selectedIndex = 1;
@@ -199,14 +206,32 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope<Object?>(
+      canPop: Navigator.of(context).canPop(),
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (MediaQuery.viewInsetsOf(context).bottom > 0) {
+          SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+          return;
+        }
+        if (_selectedIndex != 0) {
+          setState(() {
+            _selectedIndex = 0;
+            _mathAssistantMode = false;
+            _studyAssistantMode = false;
+          });
+          return;
+        }
+        SystemNavigator.pop();
+      },
+      child: Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         title: const Row(
           children: [
             Icon(Icons.auto_awesome, color: Color(0xFF91A9FF)),
             SizedBox(width: 10),
-            Text('NEXORA AI', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text('NEXZIN AI', style: TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
         actions: [
@@ -240,11 +265,12 @@ class _HomeScreenState extends State<HomeScreen> {
               key: ValueKey(_activeConversationId ?? 'new-chat-$_chatInstance'),
               conversationId: _activeConversationId,
               initialPrompt: _pendingPrompt,
+              preserveToolLayout: _mathAssistantMode,
+              studyAssistantMode: _studyAssistantMode,
               onConversationChanged: (id) {
-                if (id == null) {
-                  _startNewChat();
-                }
+                if (id == null) _startNewChat();
               },
+              onBranchNewChat: (response) => _startChatWithPrompt(response),
             ),
             _buildTools(),
             HistoryScreen(
@@ -256,8 +282,13 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) =>
-            setState(() => _selectedIndex = index),
+        onDestinationSelected: (index) => setState(() {
+          _selectedIndex = index;
+          if (index == 1) {
+            _mathAssistantMode = false;
+            _studyAssistantMode = false;
+          }
+        }),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.chat_outlined), label: 'Chat'),
@@ -265,6 +296,7 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icon(Icons.widgets_outlined), label: 'Tools'),
           NavigationDestination(icon: Icon(Icons.history), label: 'History'),
         ],
+      ),
       ),
     );
   }
@@ -400,6 +432,10 @@ class _HomeScreenState extends State<HomeScreen> {
           Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => const ImageGenerationScreen(),
           ));
+        } else if (title == 'Math Solver') {
+          _startChatWithPrompt(prompt, mathAssistant: true);
+        } else if (title == 'Study Assistant') {
+          _startChatWithPrompt(prompt, studyAssistant: true);
         } else {
           _startChatWithPrompt(prompt);
         }

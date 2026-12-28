@@ -441,8 +441,8 @@ def register(payload: RegisterRequest, request: Request):
     token = _issue_action_token(user_id, "verify_email")
     _send_email(
         email,
-        "Verify your NEXORA AI account",
-        f"Your NEXORA AI verification token is:\n\n{token}\n\n"
+        "Verify your NEXZIN AI account",
+        f"Your NEXZIN AI verification token is:\n\n{token}\n\n"
         f"It expires in {ACTION_TOKEN_MINUTES} minutes. If you did not create this account, ignore this email.",
     )
     return {"status": "verification_sent", "message": "Check your email for a verification token."}
@@ -475,7 +475,7 @@ def resend_verification(payload: EmailActionRequest, request: Request):
         token = _issue_action_token(row["id"], "verify_email")
         _send_email(
             email,
-            "Your NEXORA AI verification token",
+            "Your NEXZIN AI verification token",
             f"Your verification token is:\n\n{token}\n\n"
             f"It expires in {ACTION_TOKEN_MINUTES} minutes.",
         )
@@ -495,7 +495,7 @@ def forgot_password(payload: EmailActionRequest, request: Request):
         token = _issue_action_token(row["id"], "reset_password")
         _send_email(
             email,
-            "Reset your NEXORA AI password",
+            "Reset your NEXZIN AI password",
             f"Your password reset token is:\n\n{token}\n\n"
             f"It expires in {ACTION_TOKEN_MINUTES} minutes. If you did not request this, ignore this email.",
         )

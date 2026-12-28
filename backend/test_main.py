@@ -597,3 +597,172 @@ def test_chat_stream_emits_incremental_markdown_tokens(monkeypatch, tmp_path):
     assert '"type": "delta"' in response.text
     assert "## Hello" in response.text
     assert '"type": "done"' in response.text
+
+
+
+def test_default_chat_style_is_short_unless_detail_is_requested():
+    assert not main._is_explicit_detail_request("What is photosynthesis?")
+    assert not main._is_explicit_detail_request("آسان الفاظ میں بتاؤ")
+    assert main._is_explicit_detail_request("Explain photosynthesis in detail")
+    assert main._is_explicit_detail_request("مجھے تفصیل سے سمجھائیں")
+
+
+def test_auto_search_requires_live_fact_or_explicit_research():
+    assert main._should_auto_search("Find unique brand names for an AI app")
+    assert main._should_auto_search("Please search the web for current AI news")
+    assert main._should_auto_search("آج کی تازہ ترین خبریں بتائیں")
+    assert not main._should_auto_search("Write me a short poem about friendship")
+    assert not main._should_auto_search("مجھے دوستی پر شاعری لکھ کر دو")
+    assert not main._should_auto_search("Tell me a fun fact", enabled=False)
+
+
+
+def test_image_generation_requires_cloudflare_configuration(monkeypatch, tmp_path):
+    monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID", raising=False)
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/images/generate",
+            json={"prompt": "A photorealistic forest at sunrise"},
+            headers=headers,
+        )
+    assert response.status_code == 503
+    assert "not configured" in response.json()["detail"]
+
+
+def test_image_generation_uses_server_side_cloudflare_token(monkeypatch, tmp_path):
+    import image_generation
+
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "test-account")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "server-only-test-token")
+    captured = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"success": True, "result": {"image": "ZmFrZV9pbWFnZQ=="}}
+
+    class FakeAsyncClient:
+        def __init__(self, timeout):
+            captured["timeout"] = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, headers, files):
+            captured.update({"url": url, "headers": headers, "files": files})
+            return FakeResponse()
+
+    monkeypatch.setattr(image_generation.httpx, "AsyncClient", FakeAsyncClient)
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/images/generate",
+            json={"prompt": "A photorealistic forest at sunrise"},
+            headers=headers,
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "image_base64": "ZmFrZV9pbWFnZQ==",
+        "model": "FLUX.2 Klein 9B",
+    }
+    assert captured["headers"]["Authorization"] == "Bearer server-only-test-token"
+    assert captured["files"]["prompt"][1] == "A photorealistic forest at sunrise"
+    assert captured["files"]["width"][1] == "1024"
+    assert captured["files"]["height"][1] == "1024"
+
+
+
+def test_feedback_endpoint_requires_authentication():
+    with TestClient(main.app) as client:
+        response = client.post("/v1/feedback", json={"rating": "like"})
+    assert response.status_code == 401
+
+
+def test_feedback_endpoint_records_like_and_dislike(monkeypatch, tmp_path):
+    import firestore_store
+
+    records = []
+
+    class FakeCollection:
+        def add(self, payload):
+            records.append(payload)
+            return ("feedback", str(len(records)))
+
+    class FakeFirestore:
+        def collection(self, name):
+            assert name == "chat_feedback"
+            return FakeCollection()
+
+    monkeypatch.setattr(firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(firestore_store, "get_firebase_app", lambda: object())
+    monkeypatch.setattr(firestore_store, "get_firestore_client", lambda: FakeFirestore())
+
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        liked = client.post("/v1/feedback", json={"rating": "like"}, headers=headers)
+        disliked = client.post("/v1/feedback", json={"rating": "dislike"}, headers=headers)
+
+    assert liked.status_code == 200
+    assert liked.json() == {"status": "recorded"}
+    assert disliked.status_code == 200
+    assert disliked.json() == {"status": "recorded"}
+    assert [item["rating"] for item in records] == ["like", "dislike"]
+    assert all(item["user_id"] == "1" for item in records)
+    assert all(item["user_email"] == "chat@example.com" for item in records)
+    assert all(item["day"] for item in records)
+    assert all(item["created_at"] for item in records)
+
+
+def test_feedback_endpoint_rejects_invalid_rating(monkeypatch, tmp_path):
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/feedback", json={"rating": "neutral"}, headers=headers
+        )
+    assert response.status_code == 422
+
+
+def test_feedback_endpoint_reports_storage_unavailable(monkeypatch, tmp_path):
+    import firestore_store
+
+    monkeypatch.setattr(firestore_store, "firestore_enabled", lambda: False)
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/feedback", json={"rating": "like"}, headers=headers
+        )
+    assert response.status_code == 503
+
+
+
+def test_study_mode_instructions_allow_detailed_academic_answers_and_visuals():
+    instructions = main._mode_instructions("study")
+    assert "Do not apply the ordinary chat 1-3 sentence limit" in instructions
+    assert "charts" in instructions
+    assert "worked examples" in instructions
+
+
+def test_ordinary_chat_mode_instructions_keep_answers_concise_and_plain():
+    instructions = main._mode_instructions("chat")
+    assert "usually 1-3 sentences" in instructions
+    assert "Do not create charts" in instructions
+
+
+def test_chat_request_defaults_to_ordinary_chat_and_accepts_study_mode():
+    ordinary = main.ChatRequest(messages=[{"role": "user", "content": "Hello"}])
+    study = main.ChatRequest(
+        messages=[{"role": "user", "content": "Explain photosynthesis"}],
+        mode="study",
+    )
+    assert ordinary.mode == "chat"
+    assert study.mode == "study"

@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../services/chat_history_service.dart';
@@ -16,12 +16,18 @@ class ChatScreen extends StatefulWidget {
     this.conversationId,
     this.initialPrompt,
     this.onConversationChanged,
+    this.onBranchNewChat,
+    this.preserveToolLayout = false,
+    this.studyAssistantMode = false,
   });
 
   final bool previewOnly;
   final String? conversationId;
   final String? initialPrompt;
   final ValueChanged<String?>? onConversationChanged;
+  final ValueChanged<String>? onBranchNewChat;
+  final bool preserveToolLayout;
+  final bool studyAssistantMode;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -40,11 +46,13 @@ class _ChatScreenState extends State<ChatScreen> {
   String _voicePrefix = '';
   bool _isLoading = true;
   String? _usageLabel;
-  String? _documentName;
-  String? _documentContext;
-  bool _isUploadingDocument = false;
+  bool _searchingWeb = false;
+  bool _isPickingPdf = false;
+  String? _attachedPdfName;
+  String? _attachedPdfText;
   Timer? _streamUpdateTimer;
   String? _pendingStreamText;
+  Completer<void>? _streamAbort;
 
   @override
   void initState() {
@@ -101,6 +109,54 @@ class _ChatScreenState extends State<ChatScreen> {
     await ChatHistoryService.saveConversation(id: id, messages: messages);
   }
 
+  void _branchNewChat(String response) {
+    final excerpt = response.length > 7600 ? response.substring(0, 7600) : response;
+    widget.onBranchNewChat?.call('Continue from this response:\n\n$excerpt');
+  }
+
+  Future<void> _copyResponse(String response) async {
+    await Clipboard.setData(ClipboardData(text: response));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Response copied.')),
+      );
+    }
+  }
+
+  Future<void> _submitResponseFeedback(String rating) async {
+    try {
+      await _service.submitFeedback(rating: rating);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Thanks for your feedback.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Future<void> _reportResponse(String response) async {
+    try {
+      await _service.reportResponse(response);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Report submitted.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
   void _startNewChat() {
     setState(() {
       _conversationId = null;
@@ -110,51 +166,68 @@ class _ChatScreenState extends State<ChatScreen> {
     widget.onConversationChanged?.call(null);
   }
 
-  Future<void> _pickPdf() async {
-    if (_isSending || _isUploadingDocument) return;
+  Future<void> _pickPdfFile() async {
+    if (_isPickingPdf || _isSending || widget.previewOnly) return;
     try {
-      final selection = await FilePicker.platform.pickFiles(
+      final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['pdf'],
         withData: true,
+        allowMultiple: false,
       );
-      if (selection == null || selection.files.isEmpty) return;
-      final file = selection.files.single;
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+        throw Exception('PDF size must be between 1 byte and 10 MB.');
+      }
       final bytes = file.bytes;
       if (bytes == null || bytes.isEmpty) {
-        throw Exception('Could not read the selected PDF file.');
+        throw Exception('Could not read this PDF file. Please choose it again.');
       }
-      if (bytes.length > 10 * 1024 * 1024) {
-        throw Exception('PDF size must not exceed 10 MB.');
-      }
-      setState(() => _isUploadingDocument = true);
+      if (mounted) setState(() => _isPickingPdf = true);
       final extracted = await _service.extractPdf(file.name, bytes);
-      final text = extracted['text'] as String? ?? '';
+      final text = extracted['text']?.toString() ?? '';
       if (text.trim().isEmpty) {
-        throw Exception('No selectable text was found. Scanned PDFs need OCR, which is not available yet.');
+        throw Exception(
+          'No selectable text was found. Scanned/image-only PDFs are not supported yet.',
+        );
       }
       if (!mounted) return;
       setState(() {
-        _documentName = extracted['filename'] as String? ?? file.name;
-        _documentContext = text.length > 6000 ? text.substring(0, 6000) : text;
+        _attachedPdfName = file.name;
+        _attachedPdfText = text;
       });
+      final pageCount = extracted['page_count'] ?? 0;
+      final wasTruncated = extracted['truncated'] == true;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('PDF is ready. Ask a question about its contents.')),
+        SnackBar(
+          duration: const Duration(seconds: 6),
+          content: Text(
+            wasTruncated
+                ? 'PDF ready: $pageCount pages. Only the first 40,000 extracted characters are available; later text was omitted. Use a smaller PDF for complete coverage.'
+                : 'PDF ready: $pageCount pages. Ask a question or send to summarize.',
+          ),
+        ),
       );
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+          ),
         );
       }
     } finally {
-      if (mounted) setState(() => _isUploadingDocument = false);
+      if (mounted) setState(() => _isPickingPdf = false);
     }
   }
 
   Future<void> _sendMessage() async {
-    final prompt = _controller.text.trim();
-    if (prompt.isEmpty || _isSending || _isLoading) return;
+    final typedPrompt = _controller.text.trim();
+    final prompt = typedPrompt.isEmpty && _attachedPdfText != null
+        ? 'Please read this PDF and provide a clear summary.'
+        : typedPrompt;
+    if (prompt.isEmpty || _isSending || _isLoading || _isPickingPdf) return;
     if (widget.previewOnly) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -176,6 +249,7 @@ class _ChatScreenState extends State<ChatScreen> {
     });
     await _saveMessages();
     _scrollToBottom();
+    _streamAbort = Completer<void>();
     try {
       final history = _messages
           .where((message) => !message.isError && message.text.trim().isNotEmpty)
@@ -188,30 +262,67 @@ class _ChatScreenState extends State<ChatScreen> {
                 'role': message.isUser ? 'user' : 'assistant',
                 'content': message.text,
               })
-          .toList(growable: false);
-      final documentContext = _documentContext;
-      if (documentContext != null && requestMessages.isNotEmpty) {
-        final lastUserIndex = requestMessages.lastIndexWhere((item) => item['role'] == 'user');
+          .toList(growable: true);
+      if (_attachedPdfText != null && requestMessages.isNotEmpty) {
+        final lastUserIndex = requestMessages.lastIndexWhere(
+          (message) => message['role'] == 'user',
+        );
         if (lastUserIndex >= 0) {
-          final currentPrompt = requestMessages[lastUserIndex]['content'] ?? '';
-          final contextHeader = '\n\nPDF context ($_documentName):\n';
-          final availableContext = 8000 - currentPrompt.length - contextHeader.length;
-          if (availableContext <= 0) {
-            throw Exception('Please shorten your question so the PDF context can be included.');
+          final document = _attachedPdfText!;
+          const chunkSize = 6500;
+          final chunks = <String>[];
+          for (var offset = 0; offset < document.length; offset += chunkSize) {
+            final end = (offset + chunkSize < document.length)
+                ? offset + chunkSize
+                : document.length;
+            chunks.add(document.substring(offset, end));
           }
-          requestMessages[lastUserIndex]['content'] =
-              '$currentPrompt$contextHeader'
-              '${documentContext.substring(0, documentContext.length > availableContext ? availableContext : documentContext.length)}';
+          final documentMessages = <Map<String, String>>[];
+          for (var i = 0; i < chunks.length; i++) {
+            documentMessages.add({
+              'role': 'user',
+              'content': 'Attached PDF: ${_attachedPdfName ?? 'document.pdf'} '
+                  '(part ${i + 1} of ${chunks.length}). '
+                  'Read and retain this document section; do not answer until the final question.\n'
+                  '${chunks[i]}',
+            });
+          }
+          documentMessages.add({
+            'role': 'user',
+            'content': 'I have provided all ${chunks.length} parts of the attached PDF. '
+                'Consider the complete document and answer this question: $prompt',
+          });
+          requestMessages
+            ..removeAt(lastUserIndex)
+            ..insertAll(lastUserIndex, documentMessages);
+          // Keep every PDF section and the latest question. Drop only the
+          // oldest chat history if the 24-message API limit would be exceeded.
+          while (requestMessages.length > 24) {
+            requestMessages.removeAt(0);
+          }
         }
       }
-      final result = await _service.sendMessagesStreaming(requestMessages, _queueStreamUpdate);
+      final result = await _service.sendMessagesStreaming(
+        requestMessages,
+        _queueStreamUpdate,
+        mode: widget.studyAssistantMode ? 'study' : 'chat',
+        onStatus: (status) {
+          if (mounted && !widget.preserveToolLayout) setState(() => _searchingWeb = status == 'searching_web');
+        },
+        abortTrigger: _streamAbort,
+      );
       _streamUpdateTimer?.cancel();
       _streamUpdateTimer = null;
       _pendingStreamText = null;
       if (!mounted) return;
       setState(() {
+        _searchingWeb = false;
         if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
-          _messages[_messages.length - 1] = _ChatMessage(text: result.reply, isUser: false);
+          if (result.reply.trim().isEmpty) {
+            _messages.removeLast();
+          } else {
+            _messages[_messages.length - 1] = _ChatMessage(text: result.reply, isUser: false);
+          }
         }
         _usageLabel = 'Daily messages remaining: ${result.usageRemaining} / ${result.dailyLimit}';
       });
@@ -222,6 +333,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _pendingStreamText = null;
       if (!mounted) return;
       setState(() {
+        _searchingWeb = false;
         if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError && _messages.last.text.isEmpty) {
           _messages.removeLast();
         }
@@ -232,10 +344,18 @@ class _ChatScreenState extends State<ChatScreen> {
         ));
       });
     } finally {
+      _streamAbort = null;
       if (mounted) {
         setState(() => _isSending = false);
         _scrollToBottom();
       }
+    }
+  }
+
+  void _stopMessageGeneration() {
+    final abort = _streamAbort;
+    if (abort != null && !abort.isCompleted) {
+      abort.complete();
     }
   }
 
@@ -313,6 +433,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _queueStreamUpdate(String partialText) {
     _pendingStreamText = partialText;
+    if (_searchingWeb) _searchingWeb = false;
     if (_streamUpdateTimer?.isActive ?? false) return;
     _streamUpdateTimer = Timer(const Duration(milliseconds: 80), () {
       _streamUpdateTimer = null;
@@ -347,39 +468,20 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 12, 6),
-          child: Row(
-            children: [
-              const Icon(Icons.auto_awesome, color: Color(0xFF9CB0FF)),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text('AI Assistant',
-                    style:
-                        TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-              ),
-              if (_usageLabel != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: SizedBox(
-                    width: 112,
-                    child: Text(
-                      _usageLabel!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: const TextStyle(fontSize: 10, color: Colors.white60),
-                    ),
-                  ),
-                ),
-              IconButton(
-                onPressed: _startNewChat,
-                tooltip: 'New chat',
-                icon: const Icon(Icons.add_comment_outlined),
-              ),
-            ],
+        if (widget.preserveToolLayout)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 12, 6),
+            child: Row(
+              children: [
+                const Icon(Icons.auto_awesome, color: Color(0xFF9CB0FF)),
+                const SizedBox(width: 10),
+                const Expanded(child: Text('AI Assistant', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold))),
+                if (_usageLabel != null)
+                  SizedBox(width: 112, child: Text(_usageLabel!, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.end, style: const TextStyle(fontSize: 10, color: Colors.white60))),
+                IconButton(onPressed: _startNewChat, tooltip: 'New chat', icon: const Icon(Icons.add_comment_outlined)),
+              ],
+            ),
           ),
-        ),
         Expanded(
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
@@ -413,11 +515,11 @@ class _ChatScreenState extends State<ChatScreen> {
                       itemCount: _messages.length + (_isSending && _messages.isNotEmpty && _messages.last.text.isEmpty ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (_isSending && _messages.isNotEmpty && _messages.last.text.isEmpty && index == _messages.length) {
-                          return const Padding(
+                          return Padding(
                             padding: EdgeInsets.fromLTRB(8, 12, 8, 16),
                             child: Align(
                               alignment: Alignment.centerLeft,
-                              child: _ThinkingIndicator(),
+                              child: _ThinkingIndicator(searchingWeb: _searchingWeb),
                             ),
                           );
                         }
@@ -443,13 +545,16 @@ class _ChatScreenState extends State<ChatScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 if (message.isUser || message.isError)
-                                  SelectableText(message.text)
+                                  SelectableText(
+                                    message.text,
+                                    style: TextStyle(fontSize: widget.preserveToolLayout ? 14 : 16, color: Colors.white),
+                                  )
                                 else
                                   MarkdownBody(
                                     data: message.text,
                                     selectable: true,
                                     styleSheet: MarkdownStyleSheet(
-                                      p: const TextStyle(color: Colors.white, fontSize: 14, height: 1.55),
+                                      p: TextStyle(color: Colors.white, fontSize: widget.preserveToolLayout ? 14 : 16, height: 1.6),
                                       h1: const TextStyle(color: Color(0xFF65D9FF), fontSize: 23, fontWeight: FontWeight.w800, height: 1.3),
                                       h2: const TextStyle(color: Color(0xFF83B9FF), fontSize: 20, fontWeight: FontWeight.w800, height: 1.3),
                                       h3: const TextStyle(color: Color(0xFFB6A0FF), fontSize: 17, fontWeight: FontWeight.w800, height: 1.3),
@@ -459,7 +564,47 @@ class _ChatScreenState extends State<ChatScreen> {
                                       code: const TextStyle(color: Color(0xFFFFD68A), backgroundColor: Color(0xFF0B1425), fontSize: 13),
                                     ),
                                   ),
-                                if (!message.isUser && !message.isError)
+                                if (!message.isUser && !message.isError && message.text.trim().isNotEmpty && !widget.preserveToolLayout)
+                                  Wrap(
+                                    alignment: WrapAlignment.end,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    spacing: 2,
+                                    children: [
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: 'Read response aloud',
+                                        onPressed: () => _speak(message.text),
+                                        icon: const Icon(Icons.volume_up_outlined, size: 19),
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: 'Like response',
+                                        onPressed: () => _submitResponseFeedback('like'),
+                                        icon: const Icon(Icons.thumb_up_alt_outlined, size: 18),
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: 'Dislike response',
+                                        onPressed: () => _submitResponseFeedback('dislike'),
+                                        icon: const Icon(Icons.thumb_down_alt_outlined, size: 18),
+                                      ),
+                                      PopupMenuButton<String>(
+                                        tooltip: 'More response actions',
+                                        icon: const Icon(Icons.more_horiz_rounded, size: 21),
+                                        onSelected: (action) {
+                                          if (action == 'copy') _copyResponse(message.text);
+                                          if (action == 'report') _reportResponse(message.text);
+                                          if (action == 'branch') _branchNewChat(message.text);
+                                        },
+                                        itemBuilder: (_) => const [
+                                          PopupMenuItem(value: 'copy', child: Text('Copy')),
+                                          PopupMenuItem(value: 'report', child: Text('Report')),
+                                          PopupMenuItem(value: 'branch', child: Text('Branch to new chat')),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                if (!message.isUser && !message.isError && message.text.trim().isNotEmpty && widget.preserveToolLayout)
                                   Align(
                                     alignment: Alignment.centerRight,
                                     child: IconButton(
@@ -476,45 +621,73 @@ class _ChatScreenState extends State<ChatScreen> {
                       },
                     ),
         ),
+        if (_usageLabel != null && !widget.preserveToolLayout)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(_usageLabel!, style: const TextStyle(fontSize: 10, color: Colors.white60)),
+            ),
+          ),
         SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+            padding: widget.preserveToolLayout ? const EdgeInsets.fromLTRB(14, 4, 14, 8) : const EdgeInsets.fromLTRB(12, 2, 12, 4),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (_documentName != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 7),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.picture_as_pdf, size: 17, color: Color(0xFF9CB0FF)),
-                        const SizedBox(width: 7),
-                        Expanded(
-                          child: Text(_documentName!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                if (!widget.preserveToolLayout && _attachedPdfName != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6, left: 4),
+                      child: InputChip(
+                        avatar: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                        label: Text(
+                          _attachedPdfName!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: 'Remove PDF',
-                          onPressed: _isSending ? null : () => setState(() {
-                            _documentName = null;
-                            _documentContext = null;
-                          }),
-                          icon: const Icon(Icons.close, size: 17),
-                        ),
-                      ],
+                        onDeleted: _isSending
+                            ? null
+                            : () => setState(() {
+                                  _attachedPdfName = null;
+                                  _attachedPdfText = null;
+                                }),
+                      ),
                     ),
                   ),
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: _isSending || _isUploadingDocument ? null : _pickPdf,
-                      tooltip: 'Attach PDF',
-                      icon: _isUploadingDocument
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.attach_file_rounded),
-                    ),
+                    if (!widget.preserveToolLayout)
+                      PopupMenuButton<String>(
+                        tooltip: 'Add attachment',
+                        icon: const Icon(Icons.add_circle_outline_rounded),
+                        itemBuilder: (context) => [
+                          PopupMenuItem<String>(
+                            value: 'camera',
+                            enabled: false,
+                            child: Row(
+                              children: [
+                                Icon(Icons.camera_alt_outlined, size: 20),
+                                SizedBox(width: 10),
+                                Text('Camera (Coming soon)'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'file',
+                            onTap: _isPickingPdf ? null : _pickPdfFile,
+                            child: Row(
+                              children: [
+                                Icon(Icons.attach_file_rounded, size: 20),
+                                SizedBox(width: 10),
+                                Text(_isPickingPdf ? 'Reading PDF...' : 'File (PDF)'),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     Expanded(
                       child: TextField(
                     controller: _controller,
@@ -523,7 +696,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _sendMessage(),
                     decoration: InputDecoration(
-                      hintText: 'Message NEXORA...',
+                      hintText: 'Message NEXZIN...',
                       filled: true,
                       fillColor: const Color(0xFF14213A),
                       border: OutlineInputBorder(
@@ -542,11 +715,22 @@ class _ChatScreenState extends State<ChatScreen> {
                   icon: Icon(_isListening ? Icons.stop_circle_outlined : Icons.mic_none_rounded),
                 ),
                 const SizedBox(width: 4),
-                IconButton.filled(
-                  onPressed: _isSending || _isLoading ? null : _sendMessage,
-                  icon: const Icon(Icons.send_rounded),
-                  tooltip: 'Send message',
-                ),
+                if (_isSending && !widget.preserveToolLayout)
+                  IconButton.filled(
+                    onPressed: _stopMessageGeneration,
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFFB83D4B),
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.stop_rounded),
+                    tooltip: 'Stop generating',
+                  )
+                else
+                  IconButton.filled(
+                    onPressed: _isSending || _isLoading ? null : _sendMessage,
+                    icon: const Icon(Icons.send_rounded),
+                    tooltip: 'Send message',
+                  ),
                   ],
                 ),
               ],
@@ -559,7 +743,9 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 class _ThinkingIndicator extends StatefulWidget {
-  const _ThinkingIndicator();
+  const _ThinkingIndicator({this.searchingWeb = false});
+
+  final bool searchingWeb;
 
   @override
   State<_ThinkingIndicator> createState() => _ThinkingIndicatorState();
@@ -622,8 +808,8 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator>
             },
           ),
           const SizedBox(height: 7),
-          const Text(
-            'Thinking...',
+          Text(
+            widget.searchingWeb ? 'Searching websites...' : 'Thinking...',
             style: TextStyle(
               color: Colors.white70,
               fontSize: 13,

@@ -24,6 +24,70 @@ class _FakeClient extends http.BaseClient {
 
 void main() {
   group('ChatService', () {
+    test('sends Study Assist mode with streaming requests', () async {
+      final client = _FakeClient(
+        200,
+        'data: ${jsonEncode({'type': 'delta', 'text': 'Detailed'})}\n\n'
+        'data: ${jsonEncode({'type': 'done', 'usage_remaining': 1, 'daily_limit': 50, 'plan': 'free'})}\n\n',
+      );
+      final service = ChatService(
+        client: client,
+        baseUrl: 'https://api.example.test',
+        tokenProvider: () async => 'study-session-token',
+      );
+      final result = await service.sendMessagesStreaming(
+        [{'role': 'user', 'content': 'Explain gravity'}],
+        (_) {},
+        mode: 'study',
+      );
+      expect(result.reply, 'Detailed');
+      expect(
+        jsonDecode((client.lastRequest as http.Request).body)['mode'],
+        'study',
+      );
+      service.close();
+    });
+
+
+    test('submits authenticated like and dislike feedback', () async {
+      for (final rating in ['like', 'dislike']) {
+        final client = _FakeClient(200, jsonEncode({'status': 'recorded'}));
+        final service = ChatService(
+          client: client,
+          baseUrl: 'https://api.example.test',
+          tokenProvider: () async => 'feedback-session-token',
+        );
+
+        await service.submitFeedback(rating: rating);
+
+        expect(client.lastRequest?.url.toString(),
+            'https://api.example.test/v1/feedback');
+        expect(client.lastRequest?.headers['Authorization'],
+            'Bearer feedback-session-token');
+        expect(
+          jsonDecode((client.lastRequest as http.Request).body),
+          {'rating': rating},
+        );
+        service.close();
+      }
+    });
+
+    test('rejects unsupported feedback without making a request', () async {
+      final client = _FakeClient(200, jsonEncode({'status': 'recorded'}));
+      final service = ChatService(
+        client: client,
+        baseUrl: 'https://api.example.test',
+        tokenProvider: () async => 'feedback-session-token',
+      );
+
+      await expectLater(
+        service.submitFeedback(rating: 'neutral'),
+        throwsException,
+      );
+      expect(client.lastRequest, isNull);
+      service.close();
+    });
+
     test('sends authenticated conversation and parses usage', () async {
       final client = _FakeClient(
         200,
@@ -156,6 +220,29 @@ void main() {
           (error) => error.toString(),
           'message',
           contains('Daily limit reached'),
+        )),
+      );
+      service.close();
+    });
+
+    test('shows safe server error detail instead of a generic error', () async {
+      final service = ChatService(
+        client: _FakeClient(
+          502,
+          jsonEncode({'detail': 'The AI service could not complete this request.'}),
+        ),
+        baseUrl: 'https://api.example.test',
+        tokenProvider: () async => 'token',
+      );
+
+      await expectLater(
+        service.sendMessages([
+          {'role': 'user', 'content': 'Hello'}
+        ]),
+        throwsA(isA<Exception>().having(
+          (error) => error.toString(),
+          'message',
+          contains('The AI service could not complete this request.'),
         )),
       );
       service.close();

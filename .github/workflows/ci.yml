@@ -1,4 +1,4 @@
-name: NEXORA AI CI
+name: NEXZIN AI CI
 
 on:
   push:
@@ -129,29 +129,29 @@ jobs:
         shell: bash
         run: |
           SOURCE_APK="build/app/outputs/flutter-apk/app-debug.apk"
-          APK="build/app/outputs/flutter-apk/NEXORA-AI.apk"
+          APK="build/app/outputs/flutter-apk/NEXZIN-AI.apk"
           test -s "$SOURCE_APK"
           cp "$SOURCE_APK" "$APK"
           test -s "$APK"
           unzip -t "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT"
-          "$AAPT" dump badging "$APK" | tee /tmp/nexora-apk-badging.txt
-          grep -F "package: name='com.nexoraai.app'" /tmp/nexora-apk-badging.txt
-          MIN_SDK="$(sed -n "s/.*sdkVersion:'\\([0-9]*\\)'.*/\\1/p" /tmp/nexora-apk-badging.txt | head -n 1)"
+          "$AAPT" dump badging "$APK" | tee /tmp/nexzin-apk-badging.txt
+          grep -F "package: name='com.nexoraai.app'" /tmp/nexzin-apk-badging.txt
+          MIN_SDK="$(sed -n "s/.*sdkVersion:'\\([0-9]*\\)'.*/\\1/p" /tmp/nexzin-apk-badging.txt | head -n 1)"
           test -n "$MIN_SDK"
           test "$MIN_SDK" -le 31
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/nexora-apk-signing.txt
-          grep -Eiq 'certificate SHA-1 digest: fd80ff32e75d882d716efc593b3e087b3de53a3e' /tmp/nexora-apk-signing.txt
+          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/nexzin-apk-signing.txt
+          grep -Eiq 'certificate SHA-1 digest: fd80ff32e75d882d716efc593b3e087b3de53a3e' /tmp/nexzin-apk-signing.txt
           echo "Verified: the exact APK artifact is signed with the Firebase-registered SHA-1 certificate."
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: NEXORA-AI-APK
-          path: build/app/outputs/flutter-apk/NEXORA-AI.apk
+          name: NEXZIN-AI-APK
+          path: build/app/outputs/flutter-apk/NEXZIN-AI.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -174,7 +174,7 @@ jobs:
       - name: Upload Android debug app bundle
         uses: actions/upload-artifact@v4
         with:
-          name: NEXORA-AI-AAB
+          name: NEXZIN-AI-AAB
           path: build/app/outputs/bundle/debug/app-debug.aab
           if-no-files-found: error
           retention-days: 7

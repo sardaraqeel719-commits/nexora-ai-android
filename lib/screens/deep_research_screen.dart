@@ -75,11 +75,13 @@ class _DeepResearchScreenState extends State<DeepResearchScreen> {
         {
           'role': 'user',
           'content': 'Prepare a clear, structured deep research report about: $topic\n\n'
-              'Use only the supplied search excerpts as evidence. Explain the key findings, '
-              'important context, recent developments where available, disagreements or gaps, '
+              'Use only supplied search excerpts that directly relate to the exact research topic. '
+              'Ignore unrelated results, including poetry, poets, lyrics, biographies, or celebrity pages, '
+              'unless the topic explicitly asks about them. Never turn a non-poetry topic into a poem. '
+              'Explain key findings, important context, recent developments where available, disagreements or gaps, '
               'and a concise conclusion. Do not invent facts or claim to have read full pages. '
-              'Add inline source citations such as [1] and [2] for supported claims. '
-              'Finish with a short limitations note if the excerpts are insufficient.\n\n'
+              'Add inline source citations such as [1] and [2] only for supported claims. '
+              'If sources are irrelevant or insufficient, say so plainly. Finish with a short limitations note.\n\n'
               'PUBLIC WEB SOURCES:\n$sourceText',
         }
       ]);

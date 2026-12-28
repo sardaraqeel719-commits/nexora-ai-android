@@ -1,7 +1,8 @@
 import pytest
 from fastapi import HTTPException
 
-from admin import require_admin
+from admin import FeedbackRequest, ReportRequest, require_admin
+from pydantic import ValidationError
 from auth import UserResponse
 
 
@@ -15,3 +16,17 @@ def test_other_users_are_forbidden_from_admin_routes():
     with pytest.raises(HTTPException) as error:
         require_admin(user)
     assert error.value.status_code == 403
+
+
+
+def test_feedback_accepts_only_like_or_dislike():
+    assert FeedbackRequest(rating="like").rating == "like"
+    assert FeedbackRequest(rating="dislike").rating == "dislike"
+    with pytest.raises(ValidationError):
+        FeedbackRequest(rating="neutral")
+
+
+def test_report_requires_nonempty_response():
+    assert ReportRequest(response="Problematic answer").response == "Problematic answer"
+    with pytest.raises(ValidationError):
+        ReportRequest(response="")

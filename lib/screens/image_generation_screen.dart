@@ -4,10 +4,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
-import '../services/pollinations_auth_service.dart';
 
 class ImageGenerationScreen extends StatefulWidget {
   const ImageGenerationScreen({super.key});
@@ -17,10 +17,9 @@ class ImageGenerationScreen extends StatefulWidget {
 }
 
 class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
+  static const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
   final _controller = TextEditingController();
-  final _pollinationsAuth = PollinationsAuthService();
-  bool _isConnectingPollinations = false;
-  bool _isPollinationsConnected = false;
   Uint8List? _imageBytes;
   String? _imageUrl;
   String? _errorMessage;
@@ -29,57 +28,8 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
   Timer? _retryTimer;
 
   @override
-  void initState() {
-    super.initState();
-    _restorePollinationsConnection();
-  }
-
-  Future<void> _restorePollinationsConnection() async {
-    try {
-      final token = await _pollinationsAuth.validAccessToken;
-      if (mounted) setState(() => _isPollinationsConnected = token != null);
-    } catch (_) {
-      if (mounted) setState(() => _isPollinationsConnected = false);
-    }
-  }
-
-  Future<void> _connectPollinations() async {
-    if (!_pollinationsAuth.isConfigured || _isConnectingPollinations) return;
-    setState(() => _isConnectingPollinations = true);
-    try {
-      await _pollinationsAuth.connect();
-      if (mounted) {
-        setState(() {
-          _isPollinationsConnected = true;
-          _errorMessage = null;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Pollinations connected securely.')),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() => _errorMessage = error.toString().replaceFirst('Bad state: ', ''));
-      }
-    } finally {
-      if (mounted) setState(() => _isConnectingPollinations = false);
-    }
-  }
-
-  Future<void> _disconnectPollinations() async {
-    await _pollinationsAuth.disconnect();
-    if (mounted) {
-      setState(() => _isPollinationsConnected = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pollinations disconnected.')),
-      );
-    }
-  }
-
-  @override
   void dispose() {
     _retryTimer?.cancel();
-    _pollinationsAuth.close();
     _controller.dispose();
     super.dispose();
   }
@@ -114,117 +64,62 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
     });
 
     try {
-      // Keep the no-key Classic free route as the default. Only use a scoped
-      // Pollinations key after the user explicitly connects their account.
-      final accessToken = await _pollinationsAuth.validAccessToken;
-      if (mounted) {
-        setState(() => _isPollinationsConnected = accessToken != null);
+      if (_apiBaseUrl.isEmpty) {
+        throw Exception('The secure image server is not configured in this app build.');
       }
-
-      final encodedPrompt = Uri.encodeComponent(prompt);
-      final url = accessToken == null
-          ? 'https://image.pollinations.ai/prompt/$encodedPrompt?width=768&height=768'
-          : 'https://gen.pollinations.ai/image/$encodedPrompt?model=tongyi-mai/z-image-turbo&width=768&height=768';
-
-      if (mounted) {
-        setState(() => _imageUrl = accessToken == null ? url : null);
+      final accessToken =
+          await _secureStorage.read(key: 'nexora_access_token');
+      if (accessToken == null || accessToken.isEmpty) {
+        throw Exception('Please sign in again to use free image generation.');
       }
+      final response = await http.post(
+        Uri.parse('${_apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/v1/images/generate'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $accessToken',
+        },
+        body: jsonEncode({'prompt': prompt}),
+      ).timeout(const Duration(seconds: 100));
 
-      final response = await http
-          .get(
-            Uri.parse(url),
-            headers: {
-              'Accept': 'image/*',
-              if (accessToken != null) 'Authorization': 'Bearer $accessToken',
-            },
-          )
-          .timeout(const Duration(seconds: 120));
-
-      final contentType = response.headers['content-type'] ?? '';
-      if (response.statusCode == 200 && contentType.startsWith('image/')) {
-        if (!mounted) return;
-        setState(() {
-          _imageBytes = response.bodyBytes;
-          _isLoading = false;
-          _errorMessage = null;
-        });
-        return;
-      }
-
-      var serviceMessage = '';
-      if (contentType.contains('application/json') ||
-          contentType.contains('text/plain')) {
+      if (response.statusCode != 200) {
+        String detail = 'The free image service could not complete the request.';
         try {
-          final decoded = jsonDecode(response.body);
-          if (decoded is Map) {
-            serviceMessage = (decoded['message'] ??
-                    decoded['error_description'] ??
-                    decoded['error'] ??
-                    '')
-                .toString();
-          } else {
-            serviceMessage = response.body;
+          final data = jsonDecode(response.body);
+          if (data is Map && data['detail'] is String) {
+            detail = data['detail'] as String;
           }
-        } catch (_) {
-          serviceMessage = response.body;
+        } catch (_) {}
+        if (response.statusCode == 429) _startRetryCountdown(30);
+        if (response.statusCode == 404 || detail.toLowerCase() == 'not found') {
+          detail = 'The image service update is not active on the server yet. Please try again after the backend update.';
         }
+        throw Exception(detail);
       }
 
-      final retryHeader = response.headers['retry-after'];
-      final retryValue = retryHeader == null ? null : int.tryParse(retryHeader);
-      if (response.statusCode == 402 && accessToken != null) {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-            _errorMessage =
-                'Pollinations balance or approved spending budget is insufficient. Check your Pollinations account before trying again.';
-          });
-        }
-      } else if (response.statusCode == 403 && accessToken != null) {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-            _errorMessage =
-                'This Pollinations model is not allowed by the permissions you approved. Reconnect and review the image permission.';
-          });
-        }
-      } else if (response.statusCode == 429 ||
-          (accessToken == null &&
-              (response.statusCode == 402 ||
-                  serviceMessage.toLowerCase().contains('free_limit')))) {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-            _errorMessage = accessToken == null
-                ? 'Free image limit reached. Please wait before generating another image.'
-                : 'Pollinations is receiving requests too quickly. Please wait before trying again.';
-          });
-          _startRetryCountdown(retryValue ?? 45);
-        }
-      } else if (response.statusCode == 502 ||
-          response.statusCode == 503 ||
-          response.statusCode == 504) {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-            _errorMessage =
-                'The image-generation server is busy right now. Please try again shortly.';
-          });
-          _startRetryCountdown(retryValue ?? 15);
-        }
-      } else {
-        throw Exception(
-          'Image service returned HTTP ${response.statusCode}'
-          '${serviceMessage.isEmpty ? '' : ': $serviceMessage'}',
-        );
+      final data = jsonDecode(response.body);
+      final encodedImage = data is Map ? data['image_base64'] : null;
+      if (encodedImage is! String || encodedImage.isEmpty) {
+        throw Exception('The image service returned an invalid image.');
       }
+      final bytes = base64Decode(encodedImage);
+      final isJpeg = bytes.length >= 3 &&
+          bytes[0] == 0xFF &&
+          bytes[1] == 0xD8 &&
+          bytes[2] == 0xFF;
+      final mimeType = isJpeg ? 'image/jpeg' : 'image/png';
+      if (!mounted) return;
+      setState(() {
+        _imageBytes = bytes;
+        _imageUrl = 'data:$mimeType;base64,$encodedImage';
+        _isLoading = false;
+        _errorMessage = null;
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = error is TimeoutException
-            ? 'Image generation timed out. Please try again.'
-            : 'Could not generate the image. Please check your internet connection and try again.';
+        _errorMessage = error.toString().replaceFirst('Exception: ', '');
       });
     }
   }
@@ -272,66 +167,18 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
               color: const Color(0xFF14213A),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Column(
+            child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Pollinations account',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    if (_isPollinationsConnected)
-                      const Icon(
-                      Icons.verified_rounded,
-                      color: Colors.greenAccent,
-                      size: 19,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
                 Text(
-                  _isPollinationsConnected
-                      ? 'Connected with verified Quest-only access. Image requests cannot use your paid balance. If Quest credits run out, generation stops.'
-                      : 'Optional: connect Pollinations for Quest-funded image generation. Select Quest-only access on the approval screen. The app rejects the connection unless Quest-only access is verified; paid balance is not allowed. The free classic generator remains available without connecting.',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
+                  'FLUX.2 Klein 9B',
+                  style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                const SizedBox(height: 10),
-                if (_isPollinationsConnected)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: _disconnectPollinations,
-                      icon: const Icon(Icons.link_off_rounded, size: 18),
-                      label: const Text('Disconnect'),
-                    ),
-                  )
-                else
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed:
-                          _isConnectingPollinations || !_pollinationsAuth.isConfigured
-                              ? null
-                              : _connectPollinations,
-                      icon: _isConnectingPollinations
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.link_rounded),
-                      label: Text(
-                        _isConnectingPollinations
-                            ? 'Connecting...'
-                            : _pollinationsAuth.isConfigured
-                                ? 'Connect Pollinations'
-                                : 'Pollinations setup pending',
-                      ),
-                    ),
-                  ),
+                SizedBox(height: 6),
+                Text(
+                  'High-quality AI image generation • 1024 × 1024 resolution • Free daily usage limit.',
+                  style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
+                ),
               ],
             ),
           ),
@@ -368,9 +215,7 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            _isPollinationsConnected
-                ? 'Quest-only image generation • Uses available Quest credits; paid balance is blocked.'
-                : 'Free image generation • Up to 768px • One image every 45 seconds per IP.',
+            'Free FLUX.2 Klein 9B image generation • 1024 × 1024 images • Daily free allowance applies.',
             style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4),
           ),
           const Text(

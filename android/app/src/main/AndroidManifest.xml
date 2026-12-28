@@ -8,7 +8,7 @@
         </intent>
     </queries>
     <application
-        android:label="NEXORA AI"
+        android:label="NEXZIN AI"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:name="${applicationName}">

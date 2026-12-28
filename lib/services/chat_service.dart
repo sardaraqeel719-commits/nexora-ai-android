@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -9,11 +10,13 @@ class ChatResult {
     required this.reply,
     required this.usageRemaining,
     required this.dailyLimit,
+    this.wasStopped = false,
   });
 
   final String reply;
   final int usageRemaining;
   final int dailyLimit;
+  final bool wasStopped;
 }
 
 class ChatService {
@@ -63,7 +66,7 @@ class ChatService {
     }
     final token = await _tokenProvider();
     if (token == null || token.isEmpty) {
-      throw Exception('Please sign in again to use NEXORA AI chat.');
+      throw Exception('Please sign in again to use NEXZIN AI chat.');
     }
     return token;
   }
@@ -155,56 +158,121 @@ class ChatService {
 
   Future<ChatResult> sendMessagesStreaming(
     List<Map<String, String>> messages,
-    void Function(String fullText) onText,
-  ) async {
+    void Function(String fullText) onText, {
+    void Function(String status)? onStatus,
+    Completer<void>? abortTrigger,
+    String mode = 'chat',
+  }) async {
     _validateMessages(messages);
     final token = await _requireToken();
-    final request = http.Request('POST', _endpoint('/v1/chat/stream'))
-      ..headers.addAll({
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream',
-        'Authorization': 'Bearer $token',
-      })
-      ..body = jsonEncode({'messages': messages});
-
-    final response =
-        await _client.send(request).timeout(const Duration(seconds: 90));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final body = await response.stream.bytesToString();
-      final decoded = _decode(http.Response(body, response.statusCode));
-      throw Exception(
-        decoded['detail']?.toString() ?? 'The AI server returned an error.',
-      );
+    final headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'text/event-stream',
+      'Authorization': 'Bearer $token',
+    };
+    if (mode != 'chat' && mode != 'study') {
+      throw Exception('Unsupported chat mode.');
+    }
+    final body = jsonEncode({'messages': messages, 'mode': mode});
+    final http.BaseRequest request;
+    if (abortTrigger != null) {
+      request = http.AbortableRequest(
+        'POST',
+        _endpoint('/v1/chat/stream'),
+        abortTrigger: abortTrigger.future,
+      )
+        ..headers.addAll(headers)
+        ..body = body;
+    } else {
+      request = http.Request('POST', _endpoint('/v1/chat/stream'))
+        ..headers.addAll(headers)
+        ..body = body;
     }
 
     var fullText = '';
     var remaining = 0;
     var limit = 0;
-    await for (final line
-        in response.stream.transform(utf8.decoder).transform(const LineSplitter())) {
-      if (!line.startsWith('data:')) continue;
-      final raw = line.substring(5).trim();
-      if (raw.isEmpty) continue;
-      final event = jsonDecode(raw) as Map<String, dynamic>;
-      if (event['type'] == 'delta' && event['text'] is String) {
-        fullText += event['text'] as String;
-        onText(fullText);
-      } else if (event['type'] == 'done') {
-        remaining = event['usage_remaining'] as int? ?? 0;
-        limit = event['daily_limit'] as int? ?? 0;
-      } else if (event['type'] == 'error') {
-        throw Exception(event['message']?.toString() ?? 'The AI stream failed.');
+    try {
+      final response =
+          await _client.send(request).timeout(const Duration(seconds: 90));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final responseBody = await response.stream.bytesToString();
+        final decoded = _decode(http.Response(responseBody, response.statusCode));
+        throw Exception(
+          decoded['detail']?.toString() ?? 'The AI server returned an error.',
+        );
       }
+
+      await for (final line in response.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())) {
+        if (!line.startsWith('data:')) continue;
+        final raw = line.substring(5).trim();
+        if (raw.isEmpty) continue;
+        final event = jsonDecode(raw) as Map<String, dynamic>;
+        if (event['type'] == 'status' && event['status'] is String) {
+          onStatus?.call(event['status'] as String);
+        } else if (event['type'] == 'delta' && event['text'] is String) {
+          fullText += event['text'] as String;
+          onText(fullText);
+        } else if (event['type'] == 'done') {
+          remaining = event['usage_remaining'] as int? ?? 0;
+          limit = event['daily_limit'] as int? ?? 0;
+        } else if (event['type'] == 'error') {
+          throw Exception(event['message']?.toString() ?? 'The AI stream failed.');
+        }
+      }
+    } catch (_) {
+      if (abortTrigger?.isCompleted ?? false) {
+        return ChatResult(
+          reply: fullText.trim(),
+          usageRemaining: remaining,
+          dailyLimit: limit,
+          wasStopped: true,
+        );
+      }
+      rethrow;
     }
 
-    if (fullText.trim().isEmpty) {
+    final wasStopped = abortTrigger?.isCompleted ?? false;
+    if (fullText.trim().isEmpty && !wasStopped) {
       throw Exception('The AI server returned an empty reply.');
     }
     return ChatResult(
       reply: fullText.trim(),
       usageRemaining: remaining,
       dailyLimit: limit,
+      wasStopped: wasStopped,
     );
+  }
+
+  Future<void> submitFeedback({required String rating}) async {
+    if (rating != 'like' && rating != 'dislike') {
+      throw Exception('Invalid feedback selection.');
+    }
+    final token = await _requireToken();
+    final result = await _client.post(
+      _endpoint('/v1/feedback'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'rating': rating}),
+    ).timeout(const Duration(seconds: 20));
+    _decode(result);
+  }
+
+  Future<void> reportResponse(String response) async {
+    final token = await _requireToken();
+    final result = await _client.post(
+      _endpoint('/v1/chat/report'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'response': response.length > 8000 ? response.substring(0, 8000) : response}),
+    ).timeout(const Duration(seconds: 20));
+    _decode(result);
   }
 
   Map<String, dynamic> _decode(http.Response response) {
@@ -222,6 +290,9 @@ class ChatService {
           detail is Map<String, dynamic> &&
           detail['message'] is String) {
         throw Exception(detail['message'] as String);
+      }
+      if (detail is String && detail.trim().isNotEmpty) {
+        throw Exception(detail.trim());
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
         throw Exception(
