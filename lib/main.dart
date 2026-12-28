@@ -169,6 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _pendingPrompt;
   int _chatInstance = 0;
   bool _mathAssistantMode = false;
+  bool _studyAssistantMode = false;
   final TextEditingController _promptController = TextEditingController();
 
   @override
@@ -183,6 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _activeConversationId = id;
       _selectedIndex = 1;
       _mathAssistantMode = false;
+      _studyAssistantMode = false;
     });
   }
 
@@ -190,11 +192,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _startChatWithPrompt('');
   }
 
-  void _startChatWithPrompt(String prompt, {bool mathAssistant = false}) {
+  void _startChatWithPrompt(String prompt, {bool mathAssistant = false, bool studyAssistant = false}) {
     setState(() {
       _activeConversationId = null;
       _pendingPrompt = prompt.trim();
       _mathAssistantMode = mathAssistant;
+      _studyAssistantMode = studyAssistant;
       _promptController.clear();
       _chatInstance++;
       _selectedIndex = 1;
@@ -215,6 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() {
             _selectedIndex = 0;
             _mathAssistantMode = false;
+            _studyAssistantMode = false;
           });
           return;
         }
@@ -262,6 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
               conversationId: _activeConversationId,
               initialPrompt: _pendingPrompt,
               preserveToolLayout: _mathAssistantMode,
+              studyAssistantMode: _studyAssistantMode,
               onConversationChanged: (id) {
                 if (id == null) _startNewChat();
               },
@@ -279,7 +284,10 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() {
           _selectedIndex = index;
-          if (index == 1) _mathAssistantMode = false;
+          if (index == 1) {
+            _mathAssistantMode = false;
+            _studyAssistantMode = false;
+          }
         }),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
@@ -426,6 +434,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ));
         } else if (title == 'Math Solver') {
           _startChatWithPrompt(prompt, mathAssistant: true);
+        } else if (title == 'Study Assistant') {
+          _startChatWithPrompt(prompt, studyAssistant: true);
         } else {
           _startChatWithPrompt(prompt);
         }
