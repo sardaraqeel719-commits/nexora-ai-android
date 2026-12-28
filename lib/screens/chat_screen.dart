@@ -119,9 +119,9 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  Future<void> _submitResponseFeedback(String response, String rating) async {
+  Future<void> _submitResponseFeedback(String rating) async {
     try {
-      await _service.submitFeedback(rating: rating, response: response);
+      await _service.submitFeedback(rating: rating);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Thanks for your feedback.')),
@@ -519,13 +519,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                       IconButton(
                                         visualDensity: VisualDensity.compact,
                                         tooltip: 'Like response',
-                                        onPressed: () => _submitResponseFeedback(message.text, 'like'),
+                                        onPressed: () => _submitResponseFeedback('like'),
                                         icon: const Icon(Icons.thumb_up_alt_outlined, size: 18),
                                       ),
                                       IconButton(
                                         visualDensity: VisualDensity.compact,
                                         tooltip: 'Dislike response',
-                                        onPressed: () => _submitResponseFeedback(message.text, 'dislike'),
+                                        onPressed: () => _submitResponseFeedback('dislike'),
                                         icon: const Icon(Icons.thumb_down_alt_outlined, size: 18),
                                       ),
                                       PopupMenuButton<String>(
