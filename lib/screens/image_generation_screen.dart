@@ -80,7 +80,7 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
           'Authorization': 'Bearer $accessToken',
         },
         body: jsonEncode({'prompt': prompt}),
-      ).timeout(const Duration(seconds: 75));
+      ).timeout(const Duration(seconds: 100));
 
       if (response.statusCode != 200) {
         String detail = 'The free image service could not complete the request.';
@@ -103,10 +103,15 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
         throw Exception('The image service returned an invalid image.');
       }
       final bytes = base64Decode(encodedImage);
+      final isJpeg = bytes.length >= 3 &&
+          bytes[0] == 0xFF &&
+          bytes[1] == 0xD8 &&
+          bytes[2] == 0xFF;
+      final mimeType = isJpeg ? 'image/jpeg' : 'image/png';
       if (!mounted) return;
       setState(() {
         _imageBytes = bytes;
-        _imageUrl = 'data:image/png;base64,$encodedImage';
+        _imageUrl = 'data:$mimeType;base64,$encodedImage';
         _isLoading = false;
         _errorMessage = null;
       });
