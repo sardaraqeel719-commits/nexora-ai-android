@@ -114,7 +114,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   const SizedBox(height: 24),
                   const Text(
-                    'NEXORA AI',
+                    'NEXZIN AI',
                     style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 1.2),
                   ),
                   const SizedBox(height: 8),
@@ -133,7 +133,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   Text(
                     _awaitingVerification
                         ? 'We sent a verification link to your email. Open that link, return here, and tap the button below.'
-                        : (_isLogin ? 'Sign in to continue to your AI workspace.' : 'Join NEXORA AI and keep your workspace close.'),
+                        : (_isLogin ? 'Sign in to continue to your AI workspace.' : 'Join NEXZIN AI and keep your workspace close.'),
                     style: const TextStyle(color: Colors.white70),
                   ),
                   const SizedBox(height: 24),
