@@ -17,6 +17,7 @@ class ChatScreen extends StatefulWidget {
     this.initialPrompt,
     this.onConversationChanged,
     this.onBranchNewChat,
+    this.preserveToolLayout = false,
   });
 
   final bool previewOnly;
@@ -24,6 +25,7 @@ class ChatScreen extends StatefulWidget {
   final String? initialPrompt;
   final ValueChanged<String?>? onConversationChanged;
   final ValueChanged<String>? onBranchNewChat;
+  final bool preserveToolLayout;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -406,6 +408,20 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     return Column(
       children: [
+        if (widget.preserveToolLayout)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 12, 6),
+            child: Row(
+              children: [
+                const Icon(Icons.auto_awesome, color: Color(0xFF9CB0FF)),
+                const SizedBox(width: 10),
+                const Expanded(child: Text('AI Assistant', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold))),
+                if (_usageLabel != null)
+                  SizedBox(width: 112, child: Text(_usageLabel!, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.end, style: const TextStyle(fontSize: 10, color: Colors.white60))),
+                IconButton(onPressed: _startNewChat, tooltip: 'New chat', icon: const Icon(Icons.add_comment_outlined)),
+              ],
+            ),
+          ),
         Expanded(
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
@@ -475,7 +491,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     data: message.text,
                                     selectable: true,
                                     styleSheet: MarkdownStyleSheet(
-                                      p: const TextStyle(color: Colors.white, fontSize: 16, height: 1.6),
+                                      p: TextStyle(color: Colors.white, fontSize: widget.preserveToolLayout ? 14 : 16, height: 1.6),
                                       h1: const TextStyle(color: Color(0xFF65D9FF), fontSize: 23, fontWeight: FontWeight.w800, height: 1.3),
                                       h2: const TextStyle(color: Color(0xFF83B9FF), fontSize: 20, fontWeight: FontWeight.w800, height: 1.3),
                                       h3: const TextStyle(color: Color(0xFFB6A0FF), fontSize: 17, fontWeight: FontWeight.w800, height: 1.3),
@@ -485,7 +501,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                       code: const TextStyle(color: Color(0xFFFFD68A), backgroundColor: Color(0xFF0B1425), fontSize: 13),
                                     ),
                                   ),
-                                if (!message.isUser && !message.isError)
+                                if (!message.isUser && !message.isError && message.text.trim().isNotEmpty && !widget.preserveToolLayout)
                                   Wrap(
                                     alignment: WrapAlignment.end,
                                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -524,6 +540,16 @@ class _ChatScreenState extends State<ChatScreen> {
                                         ],
                                       ),
                                     ],
+                                  ),
+                                if (!message.isUser && !message.isError && widget.preserveToolLayout)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'Read response aloud',
+                                      onPressed: () => _speak(message.text),
+                                      icon: const Icon(Icons.volume_up_outlined, size: 19),
+                                    ),
                                   ),
                               ],
                             ),
