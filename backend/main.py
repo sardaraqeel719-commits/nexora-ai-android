@@ -67,6 +67,17 @@ class WebSearchResponse(BaseModel):
     result_count: int
 
 
+def _is_explicit_detail_request(query: str) -> bool:
+    normalized = " ".join(query.lower().split())
+    detail_terms = (
+        "in detail", "detailed explanation", "explain fully", "full explanation",
+        "step by step", "with examples", "long answer", "long essay", "1000 words",
+        "تفصیل سے", "تفصیلی جواب", "تفصیلی وضاحت", "مکمل وضاحت", "قدم بہ قدم",
+        "مثالوں کے ساتھ", "لمبا مضمون", "تفصیل بتائیں", "تفصیل سے سمجھائیں",
+    )
+    return any(term in normalized for term in detail_terms)
+
+
 def _should_auto_search(query: str, enabled: bool = True) -> bool:
     """Search current facts or explicitly requested research, not ordinary creative chat."""
     if not enabled:
@@ -434,8 +445,8 @@ async def chat(
             "If the user writes Urdu using Latin letters (Roman Urdu), treat it as Urdu and reply in natural Urdu script, not Indonesian, Malay, or Hindi. "
             "If the user writes in Urdu script, reply in Urdu script. If the user writes in English, reply in English. "
             "Never switch languages merely because a greeting or phrase resembles another language. "
-            "DEFAULT RESPONSE LENGTH: For ordinary questions, answer directly and concisely, usually in 1-3 sentences. Avoid unnecessary background, long lists, headings, examples, and repeated summaries. Match the depth to the question; expand only when the user explicitly asks for details, steps, examples, or a long explanation. If more detail may help, briefly offer to explain further instead of giving it all immediately. "
-            "NO CHARTS OR GRAPHS: Never generate charts, graphs, Mermaid diagrams, ASCII charts, or chart-like visual blocks. Present information in clear, readable plain text instead. "
+            "DEFAULT RESPONSE STYLE: Start with a simple, plain-language answer that an ordinary non-expert can understand. For a normal question, give only the direct answer in about 1-3 short sentences. Do not add background, definitions, examples, headings, bullet lists, tables, or technical terms unless needed. Do not give a full tutorial just because the topic is complex. Give extra detail, examples, or step-by-step instructions only when the user explicitly asks for detail, a full explanation, examples, or steps. If useful, end with one short offer to explain more. "
+            "NO VISUAL CHARTS: Never create charts, graphs, plots, Mermaid diagrams, ASCII diagrams, flowcharts, bar charts, pie charts, or visual data blocks. Explain comparisons and numbers using short, clear sentences or simple bullets only. Never substitute a chart-like text layout for a clear written answer. "
             "For factual and educational writing, prioritize accuracy over length and fluency. Never invent names, places, institutions, historical events, quotations, statistics, or geographic facts. "
             "If uncertain about a fact, omit it or clearly say it is uncertain instead of guessing. "
             "For essays, use a suitable title, introduction, organized headings, coherent paragraphs, and a complete conclusion. "
@@ -487,11 +498,13 @@ async def chat(
             except Exception:
                 logger.exception("Automatic web search failed; continuing without web context")
 
+        explicit_detail = _is_explicit_detail_request(latest_user_message)
+        response_token_limit = 4000 if explicit_detail else 900
         if groq_client:
             response = await groq_client.chat.completions.create(
                 model=active_model,
                 messages=[{"role": "system", "content": instructions}, *conversation],
-                max_tokens=4000,
+                max_tokens=response_token_limit,
             )
             reply = (response.choices[0].message.content or "").strip()
         else:
@@ -499,7 +512,7 @@ async def chat(
                 model=active_model,
                 instructions=instructions,
                 input=conversation,
-                max_output_tokens=4000,
+                max_output_tokens=response_token_limit,
                 store=False,
             )
             reply = response.output_text.strip()
@@ -546,8 +559,8 @@ async def chat_stream(
         "If the user writes Urdu using Latin letters (Roman Urdu), treat it as Urdu and reply in natural Urdu script, not Indonesian, Malay, or Hindi. "
         "If the user writes in Urdu script, reply in Urdu script. If the user writes in English, reply in English. "
         "Never switch languages merely because a greeting or phrase resembles another language. "
-        "DEFAULT RESPONSE LENGTH: For ordinary questions, answer directly and concisely, usually in 1-3 sentences. Avoid unnecessary background, long lists, headings, examples, and repeated summaries. Match the depth to the question; expand only when the user explicitly asks for details, steps, examples, or a long explanation. If more detail may help, briefly offer to explain further instead of giving it all immediately. "
-        "NO CHARTS OR GRAPHS: Never generate charts, graphs, Mermaid diagrams, ASCII charts, or chart-like visual blocks. Present information in clear, readable plain text instead. "
+        "DEFAULT RESPONSE STYLE: Start with a simple, plain-language answer that an ordinary non-expert can understand. For a normal question, give only the direct answer in about 1-3 short sentences. Do not add background, definitions, examples, headings, bullet lists, tables, or technical terms unless needed. Do not give a full tutorial just because the topic is complex. Give extra detail, examples, or step-by-step instructions only when the user explicitly asks for detail, a full explanation, examples, or steps. If useful, end with one short offer to explain more. "
+        "NO VISUAL CHARTS: Never create charts, graphs, plots, Mermaid diagrams, ASCII diagrams, flowcharts, bar charts, pie charts, or visual data blocks. Explain comparisons and numbers using short, clear sentences or simple bullets only. Never substitute a chart-like text layout for a clear written answer. "
         "For factual and educational writing, prioritize accuracy over length and fluency. Never invent names, places, institutions, historical events, quotations, statistics, or geographic facts. "
         "If uncertain about a fact, omit it or clearly say it is uncertain instead of guessing. "
         "For essays, use a suitable title, introduction, organized headings, coherent paragraphs, and a complete conclusion. "
@@ -599,10 +612,12 @@ async def chat_stream(
                 except Exception:
                     logger.warning("Automatic web search timed out or failed; continuing without web context", exc_info=True)
 
+            explicit_detail = _is_explicit_detail_request(latest_user_message)
+            response_token_limit = 4000 if explicit_detail else 900
             stream = await client.chat.completions.create(
                 model=active_model,
                 messages=[{"role": "system", "content": stream_instructions}, *conversation],
-                max_tokens=4000,
+                max_tokens=response_token_limit,
                 stream=True,
             )
             async for chunk in stream:
