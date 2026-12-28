@@ -175,7 +175,7 @@ class ChatService {
       request = http.AbortableRequest(
         'POST',
         _endpoint('/v1/chat/stream'),
-        abortTrigger: abortTrigger,
+        abortTrigger: abortTrigger.future,
       )
         ..headers.addAll(headers)
         ..body = body;
