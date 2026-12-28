@@ -83,7 +83,7 @@ def _should_auto_search(query: str, enabled: bool = True) -> bool:
         return False
     search_terms = (
         "weather", "forecast", "temperature", "rain today", "current weather",
-        "latest news", "breaking news", "today's news", "current price",
+        "latest news", "breaking news", "today's news", "latest science discovery", "science discovery today", "current price",
         "exchange rate", "stock price", "live score", "who won today",
         "search the web", "web search", "search online", "find online",
         "look up online", "deep research", "research online", "check online",
