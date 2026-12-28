@@ -107,7 +107,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _branchNewChat(String response) {
-    widget.onBranchNewChat?.call('Continue from this response:\n\n$response');
+    final excerpt = response.length > 7600 ? response.substring(0, 7600) : response;
+    widget.onBranchNewChat?.call('Continue from this response:\n\n$excerpt');
   }
 
   Future<void> _copyResponse(String response) async {
