@@ -198,11 +198,11 @@ class AuthService {
     return _decode(response);
   }
 
-  Future<Map<String, dynamic>> getAdminFeedback({int days = 3650}) async {
+  Future<Map<String, dynamic>> getAdminFeedback() async {
     final token = await _storage.read(key: _tokenKey);
     if (token == null || token.isEmpty) throw Exception('Please sign in again.');
     final response = await _client.get(
-      Uri.parse('$_baseUrl/v1/admin/feedback?days=$days'),
+      Uri.parse('$_baseUrl/v1/admin/feedback'),
       headers: {'Authorization': 'Bearer $token'},
     ).timeout(const Duration(seconds: 20));
     return _decode(response);
