@@ -755,7 +755,13 @@ def test_admin_users_endpoint_limits_firestore_reads_to_100(monkeypatch, tmp_pat
     monkeypatch.setattr(firestore_store, "firestore_enabled", lambda: True)
     monkeypatch.setattr(firestore_store, "get_firebase_app", lambda: object())
     monkeypatch.setattr(firestore_store, "get_firestore_client", lambda: FakeFirestore())
-    monkeypatch.setattr("admin.ADMIN_EMAILS", {"chat@example.com"})
+    import admin
+    from auth import UserResponse
+    monkeypatch.setitem(
+        main.app.dependency_overrides,
+        admin.require_admin,
+        lambda: UserResponse(id=1, email="chat@example.com"),
+    )
 
     with TestClient(main.app) as client:
         headers = _verified_chat_user(client, monkeypatch, tmp_path)
