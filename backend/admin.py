@@ -175,15 +175,17 @@ def admin_feedback_summary(
     for offset in range(days):
         day = (start + timedelta(days=offset)).isoformat()
         totals[day] = {"date": day, "likes": 0, "dislikes": 0}
+    unique_users = {day: {"like": set(), "dislike": set()} for day in totals}
     for document in db.collection("chat_feedback").stream():
         item = document.to_dict() or {}
         day = str(item.get("day") or "")
-        if day not in totals:
+        rating = item.get("rating")
+        if day not in totals or rating not in ("like", "dislike"):
             continue
-        if item.get("rating") == "like":
-            totals[day]["likes"] += 1
-        elif item.get("rating") == "dislike":
-            totals[day]["dislikes"] += 1
+        unique_users[day][rating].add(str(item.get("user_id") or document.id))
+    for day, ratings in unique_users.items():
+        totals[day]["likes"] = len(ratings["like"])
+        totals[day]["dislikes"] = len(ratings["dislike"])
     return {
         "days": list(totals.values()),
         "total_likes": sum(item["likes"] for item in totals.values()),
