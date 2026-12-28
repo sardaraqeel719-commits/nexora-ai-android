@@ -175,6 +175,7 @@ class _TextToVoiceScreenState extends State<TextToVoiceScreen> {
                   expands: true,
                   minLines: null,
                   maxLines: null,
+                  onChanged: (_) => setState(() {}),
                   textAlignVertical: TextAlignVertical.top,
                   style: const TextStyle(color: Colors.white, height: 1.5),
                   decoration: InputDecoration(
@@ -202,7 +203,7 @@ class _TextToVoiceScreenState extends State<TextToVoiceScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: Text(
-                  '${_controller.text.characters.length} characters',
+                  '${_controller.text.length} characters',
                   style: const TextStyle(color: Colors.white54, fontSize: 12),
                 ),
               ),
