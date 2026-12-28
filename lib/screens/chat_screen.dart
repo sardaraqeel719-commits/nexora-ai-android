@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -48,6 +49,9 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _usageLabel;
   bool _searchingWeb = false;
   bool _isPickingDocument = false;
+  Uint8List? _attachedImageBytes;
+  String? _attachedImageName;
+  String? _attachedImageMime;
   String? _attachedDocumentName;
   String? _attachedDocumentText;
   Timer? _streamUpdateTimer;
@@ -222,11 +226,53 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _pickImageFile() async {
+    if (_isPickingDocument || _isSending || widget.previewOnly) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+        withData: true,
+        allowMultiple: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      if (file.size <= 0 || file.size > 4 * 1024 * 1024) {
+        throw Exception('Images must be between 1 byte and 4 MB.');
+      }
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception('Could not read this image. Please choose it again.');
+      }
+      final extension = file.extension?.toLowerCase();
+      final mime = (extension == 'jpg' || extension == 'jpeg')
+          ? 'image/jpeg'
+          : (extension == 'png' ? 'image/png' : 'image/webp');
+      if (mounted) {
+        setState(() {
+          _attachedImageBytes = bytes;
+          _attachedImageName = file.name;
+          _attachedImageMime = mime;
+          _attachedDocumentName = null;
+          _attachedDocumentText = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
   Future<void> _sendMessage() async {
     final typedPrompt = _controller.text.trim();
     final prompt = typedPrompt.isEmpty && _attachedDocumentText != null
         ? 'Please read this attached document and provide a clear summary.'
-        : typedPrompt;
+        : (typedPrompt.isEmpty && _attachedImageBytes != null
+            ? 'Describe this image and identify its important details.'
+            : typedPrompt);
     if (prompt.isEmpty || _isSending || _isLoading || _isPickingDocument) return;
     if (widget.previewOnly) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -251,6 +297,26 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollToBottom();
     _streamAbort = Completer<void>();
     try {
+      final imageBytes = _attachedImageBytes;
+      if (imageBytes != null) {
+        final answer = await _service.understandImage(
+          bytes: imageBytes,
+          mimeType: _attachedImageMime ?? 'image/jpeg',
+          prompt: prompt,
+        );
+        if (!mounted) return;
+        setState(() {
+          _searchingWeb = false;
+          if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
+            _messages[_messages.length - 1] = _ChatMessage(text: answer, isUser: false);
+          }
+          _attachedImageBytes = null;
+          _attachedImageName = null;
+          _attachedImageMime = null;
+        });
+        await _saveMessages();
+        return;
+      }
       final history = _messages
           .where((message) => !message.isError && message.text.trim().isNotEmpty)
           .toList(growable: false);
@@ -657,6 +723,22 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
                   ),
+                if (!widget.preserveToolLayout && _attachedImageName != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6, left: 4),
+                      child: InputChip(
+                        avatar: const Icon(Icons.image_outlined, size: 18),
+                        label: Text(_attachedImageName!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        onDeleted: _isSending ? null : () => setState(() {
+                          _attachedImageBytes = null;
+                          _attachedImageName = null;
+                          _attachedImageMime = null;
+                        }),
+                      ),
+                    ),
+                  ),
                 Row(
                   children: [
                     if (!widget.preserveToolLayout)
@@ -683,6 +765,17 @@ class _ChatScreenState extends State<ChatScreen> {
                                 Icon(Icons.attach_file_rounded, size: 20),
                                 SizedBox(width: 10),
                                 Text(_isPickingDocument ? 'Reading document...' : 'File (PDF/DOCX)'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'image',
+                            onTap: _isPickingDocument ? null : _pickImageFile,
+                            child: Row(
+                              children: [
+                                Icon(Icons.image_outlined, size: 20),
+                                SizedBox(width: 10),
+                                Text('Image (JPG/PNG/WEBP)'),
                               ],
                             ),
                           ),
