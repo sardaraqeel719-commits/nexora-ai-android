@@ -155,8 +155,9 @@ class ChatService {
 
   Future<ChatResult> sendMessagesStreaming(
     List<Map<String, String>> messages,
-    void Function(String fullText) onText,
-  ) async {
+    void Function(String fullText) onText, {
+    void Function(String status)? onStatus,
+  }) async {
     _validateMessages(messages);
     final token = await _requireToken();
     final request = http.Request('POST', _endpoint('/v1/chat/stream'))
@@ -186,7 +187,9 @@ class ChatService {
       final raw = line.substring(5).trim();
       if (raw.isEmpty) continue;
       final event = jsonDecode(raw) as Map<String, dynamic>;
-      if (event['type'] == 'delta' && event['text'] is String) {
+      if (event['type'] == 'status' && event['status'] is String) {
+        onStatus?.call(event['status'] as String);
+      } else if (event['type'] == 'delta' && event['text'] is String) {
         fullText += event['text'] as String;
         onText(fullText);
       } else if (event['type'] == 'done') {
@@ -205,6 +208,35 @@ class ChatService {
       usageRemaining: remaining,
       dailyLimit: limit,
     );
+  }
+
+  Future<void> submitFeedback({required String rating, required String response}) async {
+    if (rating != 'like' && rating != 'dislike') {
+      throw Exception('Invalid feedback selection.');
+    }
+    final token = await _requireToken();
+    final result = await _client.post(
+      _endpoint('/v1/feedback'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'rating': rating, 'response': response}),
+    ).timeout(const Duration(seconds: 20));
+    _decode(result);
+  }
+
+  Future<void> reportResponse(String response) async {
+    final token = await _requireToken();
+    final result = await _client.post(
+      _endpoint('/v1/chat/report'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'response': response}),
+    ).timeout(const Duration(seconds: 20));
+    _decode(result);
   }
 
   Map<String, dynamic> _decode(http.Response response) {
