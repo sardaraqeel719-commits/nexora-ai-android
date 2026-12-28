@@ -117,8 +117,8 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
       // Keep the no-key Classic free route as the default. Only use a scoped
       // Pollinations key after the user explicitly connects their account.
       final accessToken = await _pollinationsAuth.validAccessToken;
-      if (accessToken == null && _isPollinationsConnected && mounted) {
-        setState(() => _isPollinationsConnected = false);
+      if (mounted) {
+        setState(() => _isPollinationsConnected = accessToken != null);
       }
 
       final encodedPrompt = Uri.encodeComponent(prompt);
