@@ -41,7 +41,7 @@ class _AdminScreenState extends State<AdminScreen> {
       final users = await _auth.getAdminUsers();
       if (mounted) setState(() => _users = users);
       try {
-        final feedback = await _auth.getAdminFeedback(days: 3650);
+        final feedback = await _auth.getAdminFeedback();
         if (mounted) setState(() => _feedback = feedback);
       } catch (_) {
         // User management remains available if feedback statistics are unavailable.
@@ -185,14 +185,7 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
 
-  int _todayFeedback(String key) {
-    final days = (_feedback['days'] as List?) ?? const [];
-    final today = DateTime.now().toIso8601String().substring(0, 10);
-    for (final item in days.whereType<Map>()) {
-      if (item['date'] == today) return (item[key] as num?)?.toInt() ?? 0;
-    }
-    return 0;
-  }
+  int _todayFeedback(String key) => (_feedback[key] as num?)?.toInt() ?? 0;
 
   Widget _feedbackCount(String label, int count, IconData icon) {
     return Container(
@@ -243,7 +236,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   const SizedBox(height: 5),
                   const Text('Signed in as sardaraqeel701@gmail.com', style: TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(height: 16),
-                  Text('${_users.length} registered users', style: const TextStyle(color: _adminAccent, fontSize: 18, fontWeight: FontWeight.w700)),
+                  Text('${_users.length} registered users (up to 100 shown)', style: const TextStyle(color: _adminAccent, fontSize: 18, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
@@ -278,18 +271,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       Expanded(child: _feedbackCount('Today dislikes', _todayFeedback('dislikes'), Icons.thumb_down_alt_outlined)),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  const Text('Daily history', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                  const SizedBox(height: 6),
-                  ...((_feedback['days'] as List?) ?? const []).whereType<Map>().toList().reversed.take(3650).map((day) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(day['date']?.toString() ?? '', style: const TextStyle(fontSize: 12, color: Colors.white70))),
-                        Text('👍 ' + (day['likes'] ?? 0).toString() + '   👎 ' + (day['dislikes'] ?? 0).toString(), style: const TextStyle(fontSize: 12)),
-                      ],
-                    ),
-                  )),
+
                 ],
               ),
             ),
