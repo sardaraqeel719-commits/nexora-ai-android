@@ -865,3 +865,34 @@ def test_chat_request_defaults_to_ordinary_chat_and_accepts_study_mode():
     )
     assert ordinary.mode == "chat"
     assert study.mode == "study"
+
+
+
+def test_extract_word_text_reads_paragraphs_and_tables():
+    import io
+    from docx import Document
+    from document_tools import extract_word_text
+
+    document = Document()
+    document.add_paragraph("Quarterly report")
+    table = document.add_table(rows=1, cols=2)
+    table.rows[0].cells[0].text = "Revenue"
+    table.rows[0].cells[1].text = "120"
+    buffer = io.BytesIO()
+    document.save(buffer)
+
+    extracted, truncated = extract_word_text(buffer.getvalue())
+    assert "Quarterly report" in extracted
+    assert "Revenue | 120" in extracted
+    assert truncated is False
+
+
+def test_extract_word_text_rejects_invalid_docx():
+    from document_tools import extract_word_text
+
+    try:
+        extract_word_text(b"not a word document")
+    except ValueError as exc:
+        assert "valid, readable DOCX" in str(exc)
+    else:
+        raise AssertionError("Invalid DOCX data must be rejected")
