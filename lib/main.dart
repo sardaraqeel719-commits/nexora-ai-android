@@ -208,7 +208,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         if (MediaQuery.viewInsetsOf(context).bottom > 0) {
-          FocusManager.instance.primaryFocus?.unfocus();
+          SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
           return;
         }
         if (_selectedIndex != 0) {
