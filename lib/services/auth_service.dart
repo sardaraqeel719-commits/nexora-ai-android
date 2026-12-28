@@ -198,7 +198,7 @@ class AuthService {
     return _decode(response);
   }
 
-  Future<Map<String, dynamic>> getAdminFeedback({int days = 30}) async {
+  Future<Map<String, dynamic>> getAdminFeedback({int days = 3650}) async {
     final token = await _storage.read(key: _tokenKey);
     if (token == null || token.isEmpty) throw Exception('Please sign in again.');
     final response = await _client.get(
