@@ -20,10 +20,10 @@ def test_other_users_are_forbidden_from_admin_routes():
 
 
 def test_feedback_accepts_only_like_or_dislike():
-    assert FeedbackRequest(rating="like", response="Useful answer").rating == "like"
-    assert FeedbackRequest(rating="dislike", response="Incorrect answer").rating == "dislike"
+    assert FeedbackRequest(rating="like").rating == "like"
+    assert FeedbackRequest(rating="dislike").rating == "dislike"
     with pytest.raises(ValidationError):
-        FeedbackRequest(rating="neutral", response="Answer")
+        FeedbackRequest(rating="neutral")
 
 
 def test_report_requires_nonempty_response():
