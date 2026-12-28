@@ -277,7 +277,7 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
                 Text(
                   _isPollinationsConnected
                       ? 'Connected with verified Quest-only access. Image requests cannot use your paid balance. If Quest credits run out, generation stops.'
-                      : 'Optional: connect Pollinations for Quest-funded image generation. Select Quest-only access on the approval screen. The app rejects the connection unless Quest-only access is verified; paid balance is not allowed. The free classic generator remains available without connecting.',
+                      : 'Optional: connect Pollinations for Quest-funded image generation. Select Quest-only access on the approval screen. The app rejects the connection unless Quest-only access is verified; paid balance is not allowed. The free FLUX generator remains available without connecting.',
                   style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
                 ),
                 const SizedBox(height: 10),
