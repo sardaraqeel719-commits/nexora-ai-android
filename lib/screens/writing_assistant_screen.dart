@@ -60,7 +60,7 @@ class _WritingAssistantScreenState extends State<WritingAssistantScreen> {
     });
     try {
       final prompt = [
-        'You are NEXORA AI Writing Assistant.',
+        'You are NEXZIN AI Writing Assistant.',
         'Task: $_task.',
         'Tone/style: $_tone.',
         'Follow the task accurately, preserve factual meaning, names and numbers.',
