@@ -284,7 +284,11 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
                       ),
                     ),
                     if (_isPollinationsConnected)
-                      const Icon(Icons.verified_rounded, color: Colors.greenAccent, size: 19),
+                      const Icon(
+                      Icons.verified_rounded,
+                      color: Colors.greenAccent,
+                      size: 19,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -308,11 +312,16 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: _isConnectingPollinations || !_pollinationsAuth.isConfigured
-                          ? null
-                          : _connectPollinations,
+                      onPressed:
+                          _isConnectingPollinations || !_pollinationsAuth.isConfigured
+                              ? null
+                              : _connectPollinations,
                       icon: _isConnectingPollinations
-                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
                           : const Icon(Icons.link_rounded),
                       label: Text(
                         _isConnectingPollinations
@@ -359,7 +368,9 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
           ),
           const SizedBox(height: 10),
           const Text(
-            'Free image generation • Up to 768px • One image every 45 seconds per IP.',
+            _isPollinationsConnected
+                ? 'Quest-only image generation • Uses available Quest credits; paid balance is blocked.'
+                : 'Free image generation • Up to 768px • One image every 45 seconds per IP.',
             style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4),
           ),
           const Text(
@@ -419,7 +430,7 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
             const SizedBox(height: 12),
             if (_imageUrl != null)
               Row(
-              children: [
+                children: [
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _copyImageLink,
@@ -435,8 +446,8 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
                     label: const Text('Open Image'),
                   ),
                 ),
-              ],
-            ),
+                ],
+              ),
           ],
         ],
       ),
