@@ -607,3 +607,66 @@ def test_auto_search_requires_live_fact_or_explicit_research():
     assert not main._should_auto_search("Write me a short poem about friendship")
     assert not main._should_auto_search("مجھے دوستی پر شاعری لکھ کر دو")
     assert not main._should_auto_search("Tell me a fun fact", enabled=False)
+
+
+
+def test_image_generation_requires_cloudflare_configuration(monkeypatch, tmp_path):
+    monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID", raising=False)
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/images/generate",
+            json={"prompt": "A photorealistic forest at sunrise"},
+            headers=headers,
+        )
+    assert response.status_code == 503
+    assert "not configured" in response.json()["detail"]
+
+
+def test_image_generation_uses_server_side_cloudflare_token(monkeypatch, tmp_path):
+    import image_generation
+
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "test-account")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "server-only-test-token")
+    captured = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"success": True, "result": {"image": "ZmFrZV9pbWFnZQ=="}}
+
+    class FakeAsyncClient:
+        def __init__(self, timeout):
+            captured["timeout"] = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, headers, json):
+            captured.update({"url": url, "headers": headers, "json": json})
+            return FakeResponse()
+
+    monkeypatch.setattr(image_generation.httpx, "AsyncClient", FakeAsyncClient)
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/images/generate",
+            json={"prompt": "A photorealistic forest at sunrise"},
+            headers=headers,
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "image_base64": "ZmFrZV9pbWFnZQ==",
+        "model": "FLUX.1 Schnell",
+    }
+    assert captured["headers"]["Authorization"] == "Bearer server-only-test-token"
+    assert captured["json"]["prompt"] == "A photorealistic forest at sunrise"
