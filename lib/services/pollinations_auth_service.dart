@@ -37,13 +37,33 @@ class PollinationsAuthService {
     final expiry = int.tryParse(expiryText ?? '');
     if (token == null || token.isEmpty || expiry == null) return null;
 
-    // Refresh is not supported by Pollinations BYOP. Ask the user to reconnect
-    // shortly before expiry rather than risk a failed generation request.
+    // Pollinations does not issue refresh tokens. Expired or unverifiable keys
+    // are never used; generation safely falls back to the no-key free route.
     if (DateTime.now().millisecondsSinceEpoch >= expiry) {
       await disconnect();
       return null;
     }
-    return token;
+
+    try {
+      final response = await _client
+          .get(
+            Uri.https('gen.pollinations.ai', '/account/key'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode != HttpStatus.ok) return null;
+      final info = jsonDecode(response.body);
+      if (info is Map &&
+          info['valid'] == true &&
+          info['questPollenOnly'] == true) {
+        return token;
+      }
+      await disconnect();
+      return null;
+    } catch (_) {
+      // Fail closed when the account key cannot be verified.
+      return null;
+    }
   }
 
   Future<void> connect() async {
