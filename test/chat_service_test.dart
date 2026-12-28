@@ -24,6 +24,31 @@ class _FakeClient extends http.BaseClient {
 
 void main() {
   group('ChatService', () {
+    test('sends Study Assist mode with streaming requests', () async {
+      final client = _FakeClient(
+        200,
+        'data: ${jsonEncode({'type': 'delta', 'content': 'Detailed'})}\\n\\n'
+        'data: ${jsonEncode({'type': 'done', 'usage_remaining': 1, 'daily_limit': 50, 'plan': 'free'})}\\n\\n',
+      );
+      final service = ChatService(
+        client: client,
+        baseUrl: 'https://api.example.test',
+        tokenProvider: () async => 'study-session-token',
+      );
+      final result = await service.sendMessagesStreaming(
+        [{'role': 'user', 'content': 'Explain gravity'}],
+        (_) {},
+        mode: 'study',
+      );
+      expect(result.reply, 'Detailed');
+      expect(
+        jsonDecode((client.lastRequest as http.Request).body)['mode'],
+        'study',
+      );
+      service.close();
+    });
+
+
     test('sends authenticated conversation and parses usage', () async {
       final client = _FakeClient(
         200,
