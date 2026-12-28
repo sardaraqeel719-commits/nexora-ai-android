@@ -197,10 +197,15 @@ class _ChatScreenState extends State<ChatScreen> {
         _attachedPdfName = file.name;
         _attachedPdfText = text;
       });
+      final pageCount = extracted['page_count'] ?? 0;
+      final wasTruncated = extracted['truncated'] == true;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
+          duration: const Duration(seconds: 6),
           content: Text(
-            'PDF ready: ${extracted['page_count'] ?? 0} pages. Ask a question or send to summarize.',
+            wasTruncated
+                ? 'PDF ready: $pageCount pages. Only the first 40,000 extracted characters are available; later text was omitted. Use a smaller PDF for complete coverage.'
+                : 'PDF ready: $pageCount pages. Ask a question or send to summarize.',
           ),
         ),
       );
