@@ -260,7 +260,7 @@ class _ChatScreenState extends State<ChatScreen> {
         requestMessages,
         _queueStreamUpdate,
         onStatus: (status) {
-          if (mounted) setState(() => _searchingWeb = status == 'searching_web');
+          if (mounted && !widget.preserveToolLayout) setState(() => _searchingWeb = status == 'searching_web');
         },
       );
       _streamUpdateTimer?.cancel();
@@ -541,7 +541,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                       ),
                                     ],
                                   ),
-                                if (!message.isUser && !message.isError && widget.preserveToolLayout)
+                                if (!message.isUser && !message.isError && message.text.trim().isNotEmpty && widget.preserveToolLayout)
                                   Align(
                                     alignment: Alignment.centerRight,
                                     child: IconButton(
@@ -561,7 +561,7 @@ class _ChatScreenState extends State<ChatScreen> {
         SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+            padding: widget.preserveToolLayout ? const EdgeInsets.fromLTRB(14, 4, 14, 8) : const EdgeInsets.fromLTRB(12, 2, 12, 4),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
