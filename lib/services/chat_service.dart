@@ -161,6 +161,7 @@ class ChatService {
     void Function(String fullText) onText, {
     void Function(String status)? onStatus,
     Completer<void>? abortTrigger,
+    String mode = 'chat',
   }) async {
     _validateMessages(messages);
     final token = await _requireToken();
@@ -169,7 +170,10 @@ class ChatService {
       'Accept': 'text/event-stream',
       'Authorization': 'Bearer $token',
     };
-    final body = jsonEncode({'messages': messages});
+    if (mode != 'chat' && mode != 'study') {
+      throw Exception('Unsupported chat mode.');
+    }
+    final body = jsonEncode({'messages': messages, 'mode': mode});
     final http.BaseRequest request;
     if (abortTrigger != null) {
       request = http.AbortableRequest(
