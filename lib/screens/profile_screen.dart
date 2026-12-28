@@ -257,7 +257,7 @@ class AboutAppScreen extends StatelessWidget {
       _DocHeading('Intelligence Without Limits.'),
       _DocParagraph('NEXZIN AI is an AI-powered assistant designed to help with everyday questions, learning, writing, translation, coding, brainstorming and productivity tasks in one place.'),
       _DocHeading('Who created NEXZIN AI'),
-      _DocParagraph('NEXZIN AI was created and developed by KINETIX Digital If you ask the assistant who made it, it will identify KINETIX Digital as its creator.'),
+      _DocParagraph('NEXZIN AI was created and developed by KINETIX Digital. If you ask the assistant who made it, it will identify KINETIX Digital as its creator.'),
       _DocHeading('What it can help with'),
       _DocParagraph('Ask questions, understand topics, draft and improve text, translate languages, explore ideas, and get help with study and coding. Available features depend on your account, device, internet connection and service availability.'),
       _DocHeading('AI can make mistakes'),
