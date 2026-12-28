@@ -255,6 +255,9 @@ class ChatService {
           detail['message'] is String) {
         throw Exception(detail['message'] as String);
       }
+      if (detail is String && detail.trim().isNotEmpty) {
+        throw Exception(detail.trim());
+      }
       if (response.statusCode == 401 || response.statusCode == 403) {
         throw Exception(
           'Your account session needs attention. Please sign in again.',
