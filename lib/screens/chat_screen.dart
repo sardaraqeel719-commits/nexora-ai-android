@@ -225,7 +225,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _sendMessage() async {
     final typedPrompt = _controller.text.trim();
     final prompt = typedPrompt.isEmpty && _attachedDocumentText != null
-        ? 'Please read this PDF and provide a clear summary.'
+        ? 'Please read this attached document and provide a clear summary.'
         : typedPrompt;
     if (prompt.isEmpty || _isSending || _isLoading || _isPickingDocument) return;
     if (widget.previewOnly) {
@@ -682,7 +682,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               children: [
                                 Icon(Icons.attach_file_rounded, size: 20),
                                 SizedBox(width: 10),
-                                Text(_isPickingDocument ? 'Reading PDF...' : 'File (PDF)'),
+                                Text(_isPickingDocument ? 'Reading document...' : 'File (PDF/DOCX)'),
                               ],
                             ),
                           ),
