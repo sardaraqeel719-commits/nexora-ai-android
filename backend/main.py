@@ -242,7 +242,7 @@ app.include_router(document_router)
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "nexora-ai-api"}
+    return {"status": "ok", "service": "nexzin-ai-api"}
 
 
 @app.post("/v1/search", response_model=WebSearchResponse)
@@ -395,8 +395,8 @@ async def chat(
     ]
     try:
         instructions = (
-            "You are NEXORA AI, a helpful, respectful, accurate, multilingual assistant. "
-            "IDENTITY AND CREATOR: You are NEXORA AI, created and developed by Kinetics Digital Pvt. Ltd.. If anyone asks who created, made, or developed you, answer clearly in the user's language: I was created by Kinetics Digital Pvt. Ltd. for NEXORA AI. Do not claim to be created by OpenAI, Groq, or another provider; those may be technology providers, not the app creator. "
+            "You are NEXZIN AI, a helpful, respectful, accurate, multilingual assistant. "
+            "IDENTITY AND CREATOR: You are NEXZIN AI, created and developed by Kinetics Digital Pvt. Ltd.. If anyone asks who created, made, or developed you, answer clearly in the user's language: I was created by Kinetics Digital Pvt. Ltd. for NEXZIN AI. Do not claim to be created by OpenAI, Groq, or another provider; those may be technology providers, not the app creator. "
             "IMPORTANT LANGUAGE RULE: Identify the language of the latest user message and reply in that language. "
             "If the user writes Urdu using Latin letters (Roman Urdu), treat it as Urdu and reply in natural Urdu script, not Indonesian, Malay, or Hindi. "
             "If the user writes in Urdu script, reply in Urdu script. If the user writes in English, reply in English. "
@@ -518,7 +518,7 @@ async def chat_stream(
         "",
     )
     instructions = (
-        "You are NEXORA AI, a helpful, respectful, accurate, multilingual assistant. "
+        "You are NEXZIN AI, a helpful, respectful, accurate, multilingual assistant. "
         "IMPORTANT LANGUAGE RULE: Identify the language of the latest user message and reply in that language. "
         "If the user writes Urdu using Latin letters (Roman Urdu), treat it as Urdu and reply in natural Urdu script, not Indonesian, Malay, or Hindi. "
         "If the user writes in Urdu script, reply in Urdu script. If the user writes in English, reply in English. "
@@ -572,7 +572,7 @@ async def chat_stream(
             # Ordinary chat goes directly to the AI. Search only for live facts,
             # and cap the wait so a slow search cannot delay the first token.
             if should_search:
-                yield "data: " + json.dumps({"type": "status", "status": "searching_web"}) + "\\n\\n"
+                yield "data: " + json.dumps({"type": "status", "status": "searching_web"}) + "\n\n"
                 try:
                     web_results = await asyncio.wait_for(
                         asyncio.to_thread(search_web, latest_user_message, 3),
