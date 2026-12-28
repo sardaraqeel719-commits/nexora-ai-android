@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -202,7 +203,24 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope<Object?>(
+      canPop: Navigator.of(context).canPop(),
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (MediaQuery.viewInsetsOf(context).bottom > 0) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          return;
+        }
+        if (_selectedIndex != 0) {
+          setState(() {
+            _selectedIndex = 0;
+            _mathAssistantMode = false;
+          });
+          return;
+        }
+        SystemNavigator.pop();
+      },
+      child: Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         title: const Row(
@@ -270,6 +288,7 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icon(Icons.widgets_outlined), label: 'Tools'),
           NavigationDestination(icon: Icon(Icons.history), label: 'History'),
         ],
+      ),
       ),
     );
   }
