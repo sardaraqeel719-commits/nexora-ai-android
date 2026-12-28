@@ -630,7 +630,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       PopupMenuButton<String>(
                         tooltip: 'Add attachment',
                         icon: const Icon(Icons.add_circle_outline_rounded),
-                        itemBuilder: (context) => const [
+                        itemBuilder: (context) => [
                           PopupMenuItem<String>(
                             value: 'camera',
                             enabled: false,
