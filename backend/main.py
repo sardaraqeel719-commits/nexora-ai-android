@@ -572,6 +572,7 @@ async def chat_stream(
             # Ordinary chat goes directly to the AI. Search only for live facts,
             # and cap the wait so a slow search cannot delay the first token.
             if should_search:
+                yield "data: " + json.dumps({"type": "status", "status": "searching_web"}) + "\\n\\n"
                 try:
                     web_results = await asyncio.wait_for(
                         asyncio.to_thread(search_web, latest_user_message, 3),
