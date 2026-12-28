@@ -210,7 +210,7 @@ class ChatService {
     );
   }
 
-  Future<void> submitFeedback({required String rating, required String response}) async {
+  Future<void> submitFeedback({required String rating}) async {
     if (rating != 'like' && rating != 'dislike') {
       throw Exception('Invalid feedback selection.');
     }
@@ -221,7 +221,7 @@ class ChatService {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',
       },
-      body: jsonEncode({'rating': rating, 'response': response}),
+      body: jsonEncode({'rating': rating}),
     ).timeout(const Duration(seconds: 20));
     _decode(result);
   }
