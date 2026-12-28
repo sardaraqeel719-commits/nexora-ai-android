@@ -205,7 +205,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _inviteFriend),
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
-                  child: Center(child: Text('Developed by Kinetics Digital Pvt. Ltd.',
+                  child: Center(child: Text('Developed by KINETIX Digital',
                       style: TextStyle(color: _accent, fontWeight: FontWeight.w700, letterSpacing: 0.4))),
                 ),
                 _section('LEGAL'),
@@ -257,14 +257,14 @@ class AboutAppScreen extends StatelessWidget {
       _DocHeading('Intelligence Without Limits.'),
       _DocParagraph('NEXZIN AI is an AI-powered assistant designed to help with everyday questions, learning, writing, translation, coding, brainstorming and productivity tasks in one place.'),
       _DocHeading('Who created NEXZIN AI'),
-      _DocParagraph('NEXZIN AI was created and developed by Kinetics Digital Pvt. Ltd. If you ask the assistant who made it, it will identify Kinetics Digital Pvt. Ltd. as its creator.'),
+      _DocParagraph('NEXZIN AI was created and developed by KINETIX Digital If you ask the assistant who made it, it will identify KINETIX Digital as its creator.'),
       _DocHeading('What it can help with'),
       _DocParagraph('Ask questions, understand topics, draft and improve text, translate languages, explore ideas, and get help with study and coding. Available features depend on your account, device, internet connection and service availability.'),
       _DocHeading('AI can make mistakes'),
       _DocParagraph('Artificial intelligence can produce inaccurate, incomplete, outdated or misleading answers and may misunderstand a request. Verify important facts using reliable sources. Do not rely on NEXZIN AI as the only source for medical, legal, financial, safety or other high-impact decisions.'),
       _DocHeading('Our commitment'),
       _DocParagraph('We aim to make the experience useful, respectful and transparent. We continue improving the app, but cannot guarantee every answer or feature will always be available or error-free.'),
-      _DocParagraph('Developed by Kinetics Digital Pvt. Ltd.'),
+      _DocParagraph('Developed by KINETIX Digital'),
     ],
   );
 }
