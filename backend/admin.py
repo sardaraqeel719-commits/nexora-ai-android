@@ -120,7 +120,6 @@ def admin_send_notification(
 
 class FeedbackRequest(BaseModel):
     rating: str = Field(pattern="^(like|dislike)$")
-    response: str = Field(min_length=1, max_length=8000)
 
 
 class ReportRequest(BaseModel):
@@ -138,7 +137,6 @@ def submit_chat_feedback(
         "user_id": str(user.id),
         "user_email": user.email.strip().lower(),
         "rating": payload.rating,
-        "response": payload.response[:4000],
         "day": (now + timedelta(hours=5)).date().isoformat(),
         "created_at": now.isoformat(),
     })
