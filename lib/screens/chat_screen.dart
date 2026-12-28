@@ -107,7 +107,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _branchNewChat(String response) {
-    widget.onBranchNewChat?.call(response);
+    widget.onBranchNewChat?.call('Continue from this response:\n\n$response');
   }
 
   Future<void> _copyResponse(String response) async {
@@ -269,7 +269,6 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!mounted) return;
       setState(() {
         _searchingWeb = false;
-        _searchingWeb = false;
         if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
           _messages[_messages.length - 1] = _ChatMessage(text: result.reply, isUser: false);
         }
@@ -282,6 +281,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _pendingStreamText = null;
       if (!mounted) return;
       setState(() {
+        _searchingWeb = false;
         if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError && _messages.last.text.isEmpty) {
           _messages.removeLast();
         }
