@@ -133,13 +133,13 @@ def submit_chat_feedback(
     user: UserResponse = Depends(get_current_user),
 ):
     db = _db()
-    now = datetime.now(timezone.utc) + timedelta(hours=5)
+    now = datetime.now(timezone.utc)
     db.collection("chat_feedback").add({
         "user_id": str(user.id),
         "user_email": user.email.strip().lower(),
         "rating": payload.rating,
         "response": payload.response[:4000],
-        "day": now.date().isoformat(),
+        "day": (now + timedelta(hours=5)).date().isoformat(),
         "created_at": now.isoformat(),
     })
     return {"status": "recorded"}
