@@ -277,7 +277,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   const SizedBox(height: 12),
                   const Text('Daily history (last 30 days)', style: TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(height: 6),
-                  ...((_feedback['days'] as List?) ?? const []).whereType<Map>().toList().reversed.take(7).map((day) => Padding(
+                  ...((_feedback['days'] as List?) ?? const []).whereType<Map>().toList().reversed.take(30).map((day) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(
                       children: [
