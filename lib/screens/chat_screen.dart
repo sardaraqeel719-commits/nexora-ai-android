@@ -18,6 +18,7 @@ class ChatScreen extends StatefulWidget {
     this.onConversationChanged,
     this.onBranchNewChat,
     this.preserveToolLayout = false,
+    this.studyAssistantMode = false,
   });
 
   final bool previewOnly;
@@ -26,6 +27,7 @@ class ChatScreen extends StatefulWidget {
   final ValueChanged<String?>? onConversationChanged;
   final ValueChanged<String>? onBranchNewChat;
   final bool preserveToolLayout;
+  final bool studyAssistantMode;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -257,22 +259,43 @@ class _ChatScreenState extends State<ChatScreen> {
               })
           .toList(growable: false);
       if (_attachedPdfText != null && requestMessages.isNotEmpty) {
-        final documentContext = _attachedPdfText!.length > 6500
-            ? _attachedPdfText!.substring(0, 6500)
-            : _attachedPdfText!;
         final lastUserIndex = requestMessages.lastIndexWhere(
           (message) => message['role'] == 'user',
         );
         if (lastUserIndex >= 0) {
-          requestMessages[lastUserIndex]['content'] =
-              'Attached PDF: ${_attachedPdfName ?? 'document.pdf'}\n'
-              'Extracted document text:\n$documentContext\n\n'
-              'User question: $prompt';
+          final document = _attachedPdfText!;
+          const chunkSize = 6500;
+          final chunks = <String>[];
+          for (var offset = 0; offset < document.length; offset += chunkSize) {
+            final end = (offset + chunkSize < document.length)
+                ? offset + chunkSize
+                : document.length;
+            chunks.add(document.substring(offset, end));
+          }
+          final prefix = <Map<String, String>>[];
+          for (var i = 0; i < chunks.length; i++) {
+            prefix.add({
+              'role': 'user',
+              'content': 'Attached PDF: ${_attachedPdfName ?? 'document.pdf'} '
+                  '(part ${i + 1} of ${chunks.length}). '
+                  'Read and retain this document section; do not answer until the final question.\n'
+                  '${chunks[i]}',
+            });
+          }
+          prefix.last['content'] = '${prefix.last['content']}\n\n'
+              'After considering all PDF sections, answer this user question: $prompt';
+          requestMessages
+            ..removeAt(lastUserIndex)
+            ..insertAll(lastUserIndex, prefix);
+          if (requestMessages.length > 24) {
+            throw Exception('This PDF is too large to fit safely with the recent conversation. Start a new chat and attach the PDF again.');
+          }
         }
       }
       final result = await _service.sendMessagesStreaming(
         requestMessages,
         _queueStreamUpdate,
+        mode: widget.studyAssistantMode ? 'study' : 'chat',
         onStatus: (status) {
           if (mounted && !widget.preserveToolLayout) setState(() => _searchingWeb = status == 'searching_web');
         },
