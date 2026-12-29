@@ -88,3 +88,24 @@ def test_agent_task_is_private_to_user(monkeypatch, tmp_path):
     with TestClient(main.app) as client:
         response = client.get("/v1/agent/tasks/another-users-task", headers=headers)
     assert response.status_code == 404
+
+
+def test_browser_read_requires_authentication():
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/agent/browser/read",
+            json={"url": "https://example.com"},
+        )
+    assert response.status_code == 401
+
+
+def test_browser_read_disabled_by_default(monkeypatch, tmp_path):
+    monkeypatch.delenv("AGENT_BROWSER_ENABLED", raising=False)
+    headers = _auth_headers(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/agent/browser/read",
+            json={"url": "https://example.com"},
+            headers=headers,
+        )
+    assert response.status_code == 503
