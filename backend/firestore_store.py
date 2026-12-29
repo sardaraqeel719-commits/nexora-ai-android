@@ -4,7 +4,10 @@ import os
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
-from agent_task_state import assert_task_lease, transition_task_record
+from agent_task_state import (
+    assert_task_lease, claim_task_record, renew_task_lease_record,
+    transition_task_record,
+)
 from google.cloud import firestore as google_firestore
 
 import firebase_admin
@@ -267,14 +270,8 @@ def claim_agent_task(
             return None
         current = snapshot.to_dict() or {}
         now = datetime.now(timezone.utc)
-        updated = transition_task_record(
-            current,
-            "planning",
-            updated_at=now.isoformat(),
-            updates={
-                "lease_owner": worker_id,
-                "lease_expires_at": (now + timedelta(seconds=lease_seconds)).isoformat(),
-            },
+        updated = claim_task_record(
+            current, worker_id, now=now, lease_seconds=lease_seconds
         )
         transaction.set(reference, updated, merge=False)
         return updated
@@ -317,6 +314,38 @@ def transition_agent_task(
         return updated
 
     return _transition(transaction)
+
+
+
+def renew_agent_task_lease(
+    user_id: int,
+    task_id: str,
+    worker_id: str,
+    lease_seconds: int = 90,
+) -> dict | None:
+    """Atomically renew a worker's lease before it expires."""
+    if lease_seconds < 15 or lease_seconds > 300:
+        raise ValueError("Worker lease must be between 15 and 300 seconds.")
+    reference = _agent_tasks_collection(user_id).document(task_id)
+    transaction = get_firestore_client().transaction()
+
+    @google_firestore.transactional
+    def _renew(transaction):
+        snapshot = reference.get(transaction=transaction)
+        if not snapshot.exists:
+            return None
+        current = snapshot.to_dict() or {}
+        updated = renew_task_lease_record(
+            current,
+            worker_id,
+            now=datetime.now(timezone.utc),
+            lease_seconds=lease_seconds,
+        )
+        transaction.set(reference, updated, merge=False)
+        return updated
+
+    return _renew(transaction)
+
 
 
 def reserve_agent_browser_session(
