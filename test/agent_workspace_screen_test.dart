@@ -38,9 +38,6 @@ class _FakeAgentService extends AgentService {
     saved.add(task);
     return task;
   }
-
-  @override
-  Future<void> close() async {}
 }
 
 void main() {
