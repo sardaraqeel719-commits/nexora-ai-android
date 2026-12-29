@@ -20,7 +20,7 @@ from agent_planner import (
 from agent_runtime import AgentPlanError, ActionKind, validate_public_http_url
 from agent_task_state import InvalidAgentTaskTransition
 
-wf = workflow.Workflows(namespace="nexora-agent")
+wf = workflow.Workflows(namespace="nexoraagent")
 MAX_RESEARCH_PAGES = 3
 
 
