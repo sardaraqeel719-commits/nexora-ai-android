@@ -61,7 +61,10 @@ class AgentService {
     String? baseUrl,
     Future<String?> Function()? tokenProvider,
   })  : _client = client ?? http.Client(),
-        _baseUrl = baseUrl ?? const String.fromEnvironment('API_BASE_URL'),
+        _baseUrl = baseUrl ?? const String.fromEnvironment(
+          'AGENT_API_BASE_URL',
+          defaultValue: String.fromEnvironment('API_BASE_URL'),
+        ),
         _tokenProvider = tokenProvider ?? _readStoredToken;
 
   final http.Client _client;
