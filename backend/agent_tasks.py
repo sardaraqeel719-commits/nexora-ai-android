@@ -12,7 +12,8 @@ from pydantic import BaseModel, Field
 import firestore_store
 from auth import UserResponse, get_current_user
 from agent_planner import PlannerUnavailable, create_agent_plan
-from agent_browser import BrowserWorkerUnavailable, read_public_page
+from agent_browser import BrowserWorkerUnavailable, browser_worker_config, read_public_page
+from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/agent", tags=["autonomous-agent"])
@@ -64,9 +65,25 @@ async def read_browser_page(
 ):
     del user  # Authentication is required; the browser has no user login/session.
     try:
+        browser_worker_config()
+        now = datetime.now(timezone.utc)
+        reserved = firestore_store.reserve_agent_browser_session(
+            user.id,
+            now.strftime("%Y-%m-%d"),
+            now.strftime("%Y-%m"),
+            daily_limit=3,
+            monthly_limit=100,
+        )
+        if not reserved:
+            raise HTTPException(
+                status_code=429,
+                detail="Free browser allowance reached (3 sessions/day per user or 100 sessions/month total).",
+            )
         result = await read_public_page(payload.url)
     except BrowserWorkerUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+    except HTTPException:
+        raise
     except Exception:
         logger.exception("Safe public-page browser read failed")
         raise HTTPException(status_code=400, detail="The page could not be safely read.")
