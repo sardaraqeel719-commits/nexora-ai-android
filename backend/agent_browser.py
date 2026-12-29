@@ -32,12 +32,23 @@ def browser_worker_config() -> tuple[str, str]:
     if not token:
         raise BrowserWorkerUnavailable("Browserless token is not configured.")
     parsed = urlsplit(endpoint)
-    if parsed.scheme != "wss" or parsed.hostname not in {
-        "production-sfo.browserless.io",
-        "production-lon.browserless.io",
-        "production-ams.browserless.io",
-    }:
-        raise BrowserWorkerUnavailable("Browserless endpoint is not on the approved host list.")
+    if (
+        parsed.scheme != "wss"
+        or parsed.hostname not in {
+            "production-sfo.browserless.io",
+            "production-lon.browserless.io",
+            "production-ams.browserless.io",
+        }
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port is not None
+        or parsed.path not in {"", "/"}
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise BrowserWorkerUnavailable(
+            "Browserless endpoint must use an approved host without credentials or custom URL parts."
+        )
     return endpoint, token
 
 
