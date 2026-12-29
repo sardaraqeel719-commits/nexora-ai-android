@@ -45,7 +45,7 @@ class _FailingAgentService extends AgentService {
       );
 
   @override
-  Future<AgentChatResponse> researchMessage(String message) async {
+  Future<AgentChatResponse> researchMessage(String message, {List<String> context = const []}) async {
     throw Exception('No safe public results were found.');
   }
 }
