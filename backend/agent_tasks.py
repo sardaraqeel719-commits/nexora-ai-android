@@ -53,14 +53,12 @@ class AgentTaskListResponse(BaseModel):
 
 
 def _agent_execution_available() -> bool:
-    if os.getenv("AGENT_WORKFLOW_ENABLED", "").strip().lower() not in {"1", "true", "yes"}:
+    if os.getenv("AGENT_WORKFLOW_ENABLED", "true").strip().lower() not in {"1", "true", "yes"}:
         return False
     if not planner_configured():
         return False
-    try:
-        browser_worker_config()
-    except BrowserWorkerUnavailable:
-        return False
+    # Without a remote browser token the workflow can still use bounded,
+    # keyless public-search snippets; full-page reads remain optional.
     return firestore_store.firestore_enabled()
 
 
