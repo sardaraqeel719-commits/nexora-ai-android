@@ -366,7 +366,7 @@ class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
               padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
               decoration: const BoxDecoration(
                 color: Color(0xFF101A2C),
-                border: Border(top: BorderSide(color: Color(0x223FFFFFFF))),
+                border: Border(top: BorderSide(color: Color(0x22FFFFFF))),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
