@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -20,6 +19,7 @@ class ImageGenerationScreen extends StatefulWidget {
 class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
   static const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+  static const MethodChannel _galleryChannel = MethodChannel('com.nexoraai.app/gallery');
   final _controller = TextEditingController();
   Uint8List? _imageBytes;
   String? _imageUrl;
@@ -133,22 +133,31 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
         bytes[1] == 0xD8 &&
         bytes[2] == 0xFF;
     final extension = isJpeg ? 'jpg' : 'png';
+    final mimeType = isJpeg ? 'image/jpeg' : 'image/png';
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Downloading image to Gallery...')),
+    );
     try {
-      final savedPath = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save generated image',
-        fileName: 'nexora-ai-image.$extension',
-        type: FileType.custom,
-        allowedExtensions: [extension],
-        bytes: bytes,
-      );
-      if (!mounted || savedPath == null) return;
+      await _galleryChannel.invokeMethod<String>('saveImage', {
+        'bytes': bytes,
+        'mimeType': mimeType,
+        'fileName': 'NEXORA_AI_${DateTime.now().millisecondsSinceEpoch}.$extension',
+      });
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Image saved successfully.')),
+        const SnackBar(content: Text('Image saved to Gallery / Pictures/NEXORA AI.')),
       );
+    } on PlatformException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message ?? 'Could not save the image to Gallery.')),
+        );
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not save the image. Please try again.')),
+          const SnackBar(content: Text('Could not save the image to Gallery. Please try again.')),
         );
       }
     }
