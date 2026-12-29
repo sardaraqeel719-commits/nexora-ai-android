@@ -59,17 +59,56 @@ jobs:
         run: flutter analyze --no-fatal-infos
       - name: Run Flutter tests
         run: flutter test
-      - name: Prepare Android debug signing key
+      - name: Keep a stable CI debug signing key for Firebase Google Sign-In
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: nexora-ai-android-debug-keystore-v1
+      - name: Ensure and validate the stable Android debug signing key
+        shell: bash
         run: |
           mkdir -p "$HOME/.android"
           if [ ! -f "$HOME/.android/debug.keystore" ]; then
-            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
           fi
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -Eiq "SHA1: fd:80:ff:32:e7:5d:88:2d:71:6e:cf:59:3b:e0:87:b3:de:53:a3:e"
+      - name: Validate Firebase Android OAuth signing configuration
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("android/app/google-services.json").read_text())
+          clients = config["client"]
+          assert any(c["client_info"]["android_client_info"]["package_name"] == "com.nexoraai.app" for c in clients)
+          oauth = [o for c in clients for o in c.get("oauth_client", [])]
+          assert any(o.get("client_type") == 1 and o.get("android_info", {}).get("certificate_hash") == "fd80ff32e75d882d716efc593b3e087b3de53a3e" for o in oauth)
+          assert any(o.get("client_type") == 3 for o in oauth)
+          print("Firebase OAuth configuration validated for com.nexoraai.app.")
+          PY
       - name: Build Android debug APK
         run: >-
           flutter build apk --debug
           --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app
           --dart-define=AGENT_API_BASE_URL=https://nexora-ai-backend-git-feature-autonomous-agent-4fcbc4-nexoraai9.vercel.app
+      - name: Validate APK signature and Firebase certificate
+        shell: bash
+        run: |
+          APK="build/app/outputs/flutter-apk/app-debug.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/nexora-apk-signing.txt
+          grep -Eiq 'certificate SHA-1 digest: fd80ff32e75d882d716efc593b3e087b3de53a3e' /tmp/nexora-apk-signing.txt
+          echo "Verified APK uses the Firebase-registered Android signing certificate."
       - name: Upload Android test APK
         uses: actions/upload-artifact@v4
         with:
