@@ -95,7 +95,8 @@ async def create_agent_plan(goal: str) -> AgentPlan:
             )
             for item in proposed.actions
         )
-        plan = AgentPlan(goal=proposed.goal, actions=actions, max_steps=12)
+        # The submitted user goal is authoritative; model output cannot rewrite intent.
+        plan = AgentPlan(goal=goal.strip(), actions=actions, max_steps=12)
         plan.validate()
         return plan
     except (json.JSONDecodeError, ValidationError, AgentPlanError, IndexError, AttributeError) as exc:
