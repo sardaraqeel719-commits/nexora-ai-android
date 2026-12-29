@@ -19,6 +19,7 @@ from admin import router as admin_router
 from conversations import router as conversations_router
 from document_tools import router as document_router
 from image_generation import router as image_generation_router
+from agent_tasks import router as agent_tasks_router
 import firestore_store
 from islamic_knowledge import get_islamic_context
 from global_knowledge import get_domain_context
@@ -298,6 +299,7 @@ app.include_router(admin_router)
 app.include_router(conversations_router)
 app.include_router(document_router)
 app.include_router(image_generation_router)
+app.include_router(agent_tasks_router)
 
 
 @app.get("/health")
