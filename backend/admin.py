@@ -75,6 +75,51 @@ def admin_list_users(_: UserResponse = Depends(require_admin)):
     return {"users": users, "total": len(users), "limit": 100}
 
 
+def _send_fcm_batches(token_documents, title: str, body: str, message_type: str):
+    if not token_documents:
+        return {"status": "no_registered_devices", "devices": 0, "sent": 0, "failed": 0}
+    sent = 0
+    failed = 0
+    stale_refs = []
+    for offset in range(0, len(token_documents), 500):
+        batch_docs = token_documents[offset:offset + 500]
+        batch_tokens = [item[1] for item in batch_docs]
+        try:
+            result = messaging.send_each_for_multicast(
+                messaging.MulticastMessage(
+                    notification=messaging.Notification(title=title, body=body),
+                    data={"type": message_type},
+                    tokens=batch_tokens,
+                    android=messaging.AndroidConfig(
+                        priority="high",
+                        ttl=timedelta(days=28),
+                    ),
+                    apns=messaging.APNSConfig(
+                        headers={"apns-expiration": str(int((datetime.now(timezone.utc) + timedelta(days=28)).timestamp()))}
+                    ),
+                )
+            )
+            sent += result.success_count
+            failed += result.failure_count
+            for index, response in enumerate(result.responses):
+                if not response.success and isinstance(response.exception, messaging.UnregisteredError):
+                    stale_refs.append(batch_docs[index][0])
+        except Exception:
+            failed += len(batch_tokens)
+    for reference in stale_refs:
+        try:
+            reference.delete()
+        except Exception:
+            pass
+    return {
+        "status": "queued" if sent else "failed",
+        "devices": len(token_documents),
+        "sent": sent,
+        "failed": failed,
+        "stale_tokens_removed": len(stale_refs),
+    }
+
+
 @router.post("/v1/admin/notifications")
 def admin_send_notification(
     payload: AdminNotificationRequest,
@@ -90,33 +135,15 @@ def admin_send_notification(
     }
     db.collection("admin_notifications").add(notification)
 
-    tokens = []
+    token_documents = []
     for user_doc in db.collection("users").stream():
         for device_doc in user_doc.reference.collection("devices").stream():
             token = (device_doc.to_dict() or {}).get("token")
-            if isinstance(token, str) and token and token not in tokens:
-                tokens.append(token)
-
-    sent = 0
-    failed = 0
-    for offset in range(0, len(tokens), 500):
-        batch = tokens[offset:offset + 500]
-        try:
-            result = messaging.send_each_for_multicast(
-                messaging.MulticastMessage(
-                    notification=messaging.Notification(
-                        title=payload.title.strip(),
-                        body=payload.body.strip(),
-                    ),
-                    data={"type": "admin_broadcast"},
-                    tokens=batch,
-                )
-            )
-            sent += result.success_count
-            failed += result.failure_count
-        except Exception:
-            failed += len(batch)
-    return {"status": "sent", "devices": len(tokens), "sent": sent, "failed": failed}
+            if isinstance(token, str) and token:
+                token_documents.append((device_doc.reference, token))
+    return _send_fcm_batches(
+        token_documents, payload.title.strip(), payload.body.strip(), "admin_broadcast"
+    )
 
 
 class FeedbackRequest(BaseModel):
@@ -196,28 +223,11 @@ def admin_send_user_notification(
         "created_by": user.email.strip().lower(),
         "read": False,
     })
-    tokens = []
+    token_documents = []
     for device in target.collection("devices").stream():
         token = (device.to_dict() or {}).get("token")
-        if isinstance(token, str) and token and token not in tokens:
-            tokens.append(token)
-    sent = 0
-    failed = 0
-    for offset in range(0, len(tokens), 500):
-        batch = tokens[offset:offset + 500]
-        try:
-            result = messaging.send_each_for_multicast(
-                messaging.MulticastMessage(
-                    notification=messaging.Notification(
-                        title=payload.title.strip(),
-                        body=payload.body.strip(),
-                    ),
-                    data={"type": "admin_direct"},
-                    tokens=batch,
-                )
-            )
-            sent += result.success_count
-            failed += result.failure_count
-        except Exception:
-            failed += len(batch)
-    return {"status": "sent", "devices": len(tokens), "sent": sent, "failed": failed}
+        if isinstance(token, str) and token:
+            token_documents.append((device.reference, token))
+    return _send_fcm_batches(
+        token_documents, payload.title.strip(), payload.body.strip(), "admin_direct"
+    )
