@@ -578,7 +578,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     )
                   : ListView.builder(
                       controller: _scrollController,
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
                       itemCount: _messages.length + (_isSending && _messages.isNotEmpty && _messages.last.text.isEmpty ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (_isSending && _messages.isNotEmpty && _messages.last.text.isEmpty && index == _messages.length) {
@@ -596,9 +596,9 @@ class _ChatScreenState extends State<ChatScreen> {
                               ? Alignment.centerRight
                               : Alignment.centerLeft,
                           child: Container(
-                            constraints: const BoxConstraints(maxWidth: 330),
+                            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * (message.isUser ? 0.76 : 0.90)),
                             margin: const EdgeInsets.symmetric(vertical: 6),
-                            padding: const EdgeInsets.all(14),
+                            padding: EdgeInsets.all(message.isUser ? 12 : 14),
                             decoration: BoxDecoration(
                               color: message.isUser
                                   ? const Color(0xFF304B8D)
@@ -699,7 +699,7 @@ class _ChatScreenState extends State<ChatScreen> {
         SafeArea(
           top: false,
           child: Padding(
-            padding: widget.preserveToolLayout ? const EdgeInsets.fromLTRB(14, 4, 14, 8) : const EdgeInsets.fromLTRB(12, 2, 12, 4),
+            padding: widget.preserveToolLayout ? const EdgeInsets.fromLTRB(14, 4, 14, 8) : const EdgeInsets.fromLTRB(10, 2, 10, 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
