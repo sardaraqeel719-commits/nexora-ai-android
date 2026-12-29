@@ -98,7 +98,7 @@ def test_read_public_page_search_snippet_still_obeys_quota(monkeypatch):
         lambda *args, **kwargs: False,
     )
     with pytest.raises(workflow.FatalError):
-        asyncio.run(agent_workflows.read_public_page_step(
+        asyncio.run(agent_workflows._read_public_page_impl(
             1,
             "https://example.com/research",
             "Example research source",
