@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from datetime import datetime, timezone
 
 TERMINAL_STATUSES = {"completed", "failed", "cancelled"}
 ALLOWED_TRANSITIONS = {
@@ -71,3 +72,22 @@ def transition_task_record(
     })
     updated["events"] = events[-50:]
     return updated
+
+
+
+def assert_task_lease(current: dict, worker_id: str, *, now: datetime | None = None) -> None:
+    """Reject missing, foreign, malformed, or expired worker leases."""
+    if not worker_id or current.get("lease_owner") != worker_id:
+        raise InvalidAgentTaskTransition("Agent task lease is not owned by this worker.")
+    raw_expiry = current.get("lease_expires_at")
+    if not isinstance(raw_expiry, str) or not raw_expiry:
+        raise InvalidAgentTaskTransition("Agent task lease expiry is missing.")
+    try:
+        expiry = datetime.fromisoformat(raw_expiry.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise InvalidAgentTaskTransition("Agent task lease expiry is invalid.") from exc
+    if expiry.tzinfo is None:
+        raise InvalidAgentTaskTransition("Agent task lease expiry must include a timezone.")
+    current_time = now or datetime.now(timezone.utc)
+    if expiry <= current_time:
+        raise InvalidAgentTaskTransition("Agent task lease has expired.")
