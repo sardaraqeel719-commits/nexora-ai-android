@@ -70,7 +70,9 @@ class AgentService {
   final http.Client _client;
   final String _baseUrl;
   final Future<String?> Function() _tokenProvider;
-  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static const FlutterSecureStorage _storage = FlutterSecureStorage(
+    aOptions: AndroidOptions(migrateWithBackup: true),
+  );
 
   static Future<String?> _readStoredToken() => _storage.read(key: 'nexora_access_token');
 
