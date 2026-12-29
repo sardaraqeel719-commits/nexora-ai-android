@@ -153,7 +153,12 @@ async def plan_task(
             for action in plan.actions
         ],
         "execution_available": _agent_execution_available(),
-        "message": "Plan generated and policy-validated. No browser actions have been executed; start a task to run the read-only research workflow.",
+        "planner_mode": plan.metadata.get("planner_mode", "groq_free"),
+        "message": (
+            "Plan generated with the free local public-search planner. No model API key is required. "
+            if plan.metadata.get("planner_mode") == "local_search"
+            else "Plan generated with the separately configured free-tier model."
+        ) + " No browser actions have been executed; start a task to run the read-only research workflow.",
     }
 
 
