@@ -1,6 +1,10 @@
 package com.nexoraai.app
 
 import android.os.Bundle
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -8,6 +12,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 
 class MainActivity : FlutterActivity() {
@@ -170,6 +175,55 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.nexoraai.app/gallery"
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "saveImage") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val bytes = call.argument<ByteArray>("bytes")
+            val mimeType = call.argument<String>("mimeType")
+            val fileName = call.argument<String>("fileName")
+            if (bytes == null || bytes.isEmpty() ||
+                (mimeType != "image/png" && mimeType != "image/jpeg") ||
+                fileName.isNullOrBlank()) {
+                result.error("invalid_image", "The generated image data is invalid.", null)
+                return@setMethodCallHandler
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                result.error("gallery_unsupported", "Direct Gallery saving requires Android 10 or newer.", null)
+                return@setMethodCallHandler
+            }
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/NEXORA AI")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IOException("Android could not create the Gallery image.")
+                try {
+                    contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(bytes)
+                        stream.flush()
+                    } ?: throw IOException("Android could not write the Gallery image.")
+                    val completed = ContentValues().apply {
+                        put(MediaStore.Images.Media.IS_PENDING, 0)
+                    }
+                    contentResolver.update(uri, completed, null, null)
+                    result.success(uri.toString())
+                } catch (error: Exception) {
+                    contentResolver.delete(uri, null, null)
+                    throw error
+                }
+            } catch (error: Exception) {
+                result.error("gallery_save_failed", error.message ?: "Could not save the image to Gallery.", null)
+            }
+        }
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.nexoraai.app/tts"
