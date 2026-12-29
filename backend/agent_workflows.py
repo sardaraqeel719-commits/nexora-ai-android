@@ -153,6 +153,7 @@ async def read_public_page_step(user_id: int, url: str) -> dict:
             daily_limit=3,
             monthly_limit=100,
             reservation_id=reservation_id,
+            account_daily_limit=8,
         )
         if not reserved:
             raise workflow.FatalError(
