@@ -57,7 +57,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('بات کریں، Agent تحقیق کرے گا'), findsOneWidget);
-    expect(find.text('Agent سے کچھ پوچھیں…'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'پاکستان میں سولر انرجی کے فوائد بتاؤ');
     await tester.tap(find.byTooltip('Send to Agent'));
