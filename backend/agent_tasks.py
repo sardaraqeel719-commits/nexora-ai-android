@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 import firestore_store
 from auth import UserResponse, get_current_user
 from agent_planner import PlannerUnavailable, create_agent_plan
+from agent_browser import BrowserWorkerUnavailable, read_public_page
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/agent", tags=["autonomous-agent"])
@@ -50,6 +51,31 @@ def _require_durable_storage() -> None:
                 "message": "Autonomous Agent task storage is not configured. No task was accepted.",
             },
         )
+
+
+class ReadPublicPageRequest(BaseModel):
+    url: str = Field(min_length=8, max_length=2048)
+
+
+@router.post("/browser/read")
+async def read_browser_page(
+    payload: ReadPublicPageRequest,
+    user: UserResponse = Depends(get_current_user),
+):
+    del user  # Authentication is required; the browser has no user login/session.
+    try:
+        result = await read_public_page(payload.url)
+    except BrowserWorkerUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception:
+        logger.exception("Safe public-page browser read failed")
+        raise HTTPException(status_code=400, detail="The page could not be safely read.")
+    return {
+        **result,
+        "execution_available": True,
+        "mode": "read_only",
+        "message": "Public page read only. No buttons, forms, uploads, or external actions were executed.",
+    }
 
 
 @router.post("/plan")
