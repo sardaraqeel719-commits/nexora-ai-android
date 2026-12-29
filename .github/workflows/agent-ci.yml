@@ -5,6 +5,11 @@ on:
     branches: [feature/autonomous-agent-platform]
     paths:
       - "backend/**"
+      - "lib/**"
+      - "test/**"
+      - "android/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
       - ".github/workflows/agent-ci.yml"
 
 permissions:
@@ -34,3 +39,22 @@ jobs:
           pip install -r backend/requirements.txt
       - name: Run backend and Agent tests
         run: pytest -q backend
+
+  android:
+    name: Flutter analysis and widget tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install Flutter dependencies
+        run: flutter pub get
+      - name: Analyze Flutter code
+        run: flutter analyze
+      - name: Run Flutter tests
+        run: flutter test
