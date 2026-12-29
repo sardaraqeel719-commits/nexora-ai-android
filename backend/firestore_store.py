@@ -49,7 +49,7 @@ def _collection(user_id: int):
 
 def list_user_conversations(user_id: int) -> list[dict]:
     documents = _collection(user_id).order_by(
-        "updated_at", direction=firestore.Query.DESCENDING
+        "updated_at", direction=google_firestore.Query.DESCENDING
     ).stream()
     return [document.to_dict() for document in documents]
 
@@ -112,7 +112,7 @@ def reserve_daily_usage(user_id: int, usage_date: str, limit: int) -> int | None
     reference = _user_document(user_id).collection("daily_usage").document(usage_date)
     transaction = get_firestore_client().transaction()
 
-    @firestore.transactional
+    @google_firestore.transactional
     def _reserve(transaction):
         snapshot = reference.get(transaction=transaction)
         used = int((snapshot.to_dict() or {}).get("request_count", 0))
@@ -168,7 +168,7 @@ def find_user_profile_by_firebase_uid(uid: str) -> tuple[int, dict] | None:
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from google.cloud import firestore
+from google.cloud import firestore as google_firestore
 
 
 def _agent_tasks_collection(user_id: int):
