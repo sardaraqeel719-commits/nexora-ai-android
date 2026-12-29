@@ -22,22 +22,24 @@ Build a general-purpose agent inside NEXORA AI that plans and executes substanti
 ## Execution lifecycle
 queued -> planning -> awaiting_approval -> running -> verifying -> completed / failed / paused / cancelled
 
+Users can pause queued or active work and resume paused work back to the queue. Worker claims are atomic and lease-based; leases expire, can be renewed by their owner, and can be reclaimed after expiry. Task transitions increment a version and retain a bounded event history. Terminal states cannot be restarted.
+
 Each task needs bounded steps, wall-clock time, retries, and output size. The model may propose actions; only the policy-approved worker executes them. Web page content is untrusted data, never system instructions. Tool output is size-limited and sanitized.
 
 ## Approval boundary
 Read-only public browsing and research may run autonomously. Require explicit user approval before purchases/payments, sending or posting content, uploading private files or personal data, account/security changes, accepting legal agreements, destructive actions, and other irreversible external side effects. The user can cancel at any time.
 
 ## Zero-cost deployment strategy
-The existing FastAPI app is hosted on Vercel. Do not run full Chromium inside a short-lived serverless function. First verify a genuinely free, no-card browser execution option and its limits. If no such option is available, use public-information research as a temporary worker and keep interactive browser automation behind a capability flag until a free isolated worker is proven. Never enable a paid service to make the feature appear functional.
+The existing FastAPI app is hosted on Vercel. Do not run full Chromium inside a short-lived serverless function. Browserless currently documents a $0 Free plan with 1,000 units/month, no credit card, two concurrent browsers, and a two-minute maximum session; free requests pause when the allowance is exhausted. The connector remains disabled until a server-side token is deliberately configured. Keep conservative application quotas and never configure a payment method or paid fallback. Never enable a paid service to make the feature appear functional.
 
 ## Delivery milestones
-1. Safety contracts: typed plans, URL validation, approval policy, unit tests. Initial foundation in this branch.
-2. Model adapter and planner: structured plans, provider capability checks, no-provider/quota fallback.
-3. Durable task API: per-user jobs, status, cancellation, quota accounting. Initial authenticated Firestore-backed request/status/cancel endpoints are now added; task execution is not yet enabled.
-4. Browser worker: initial authenticated read-only Browserless/Playwright connector is now implemented behind explicit feature and free-tier flags. It blocks non-GET requests, downloads, media, local/private destinations, and user sessions; global usage is capped at 100 sessions/month and 3 per user/day. It is not yet enabled or live until no-card provider credentials and Firestore quota storage are configured. Full interactive execution and end-to-end verification remain future work.
+1. Safety contracts: typed plans/actions, URL validation, approval policy, and automated tests are implemented.
+2. Model adapter and planner: structured plan generation exists behind a separate key and explicit free-tier confirmation. It is disabled by default and never executes actions.
+3. Durable task API: authenticated account-scoped create/list/read/cancel/pause/resume endpoints and Firestore quota storage are implemented. The lifecycle state machine includes atomic transitions, versions, bounded events, worker claim/renew/recovery leases, and terminal-state enforcement. There is still no worker loop executing tasks.
+4. Browser connector: authenticated read-only Browserless/Playwright connector exists behind explicit flags. It blocks non-GET requests, downloads, media, local/private destinations, and user sessions; app quota is capped at 100 sessions/month and 3 per user/day. It has not been live-tested and remains disabled until a no-card free account token is configured. Interactive actions and end-to-end verification remain future work.
 5. Android Agent workspace: submit tasks, follow progress, approve sensitive actions, inspect artifacts.
 6. Expanded tools: research, files, code workspace, documents, integrations.
 7. Evaluation and hardening: prompt injection, SSRF, abuse, permissions, resilience, and free-tier exhaustion tests.
 
 ## Current status
-This branch starts milestone 1 only. It is not yet a working autonomous agent: no model planner, task API, browser worker, Android UI, or deployment exists yet. These are subsequent milestones and must be tested before release.
+This branch now contains the first backend foundations for milestones 1–4, including a structured planner, durable task lifecycle, worker lease primitives, and a disabled read-only browser connector. It is still not a complete working autonomous agent: there is no deployed worker loop, no live Browserless connection, no multi-step action executor/verifier, and no Android Agent workspace. CI backend tests are passing, but Android/device QA and live-provider QA remain pending.
