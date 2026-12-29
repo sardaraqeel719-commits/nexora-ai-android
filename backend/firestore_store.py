@@ -162,3 +162,75 @@ def find_user_profile_by_firebase_uid(uid: str) -> tuple[int, dict] | None:
     for document in matches:
         return int(document.id), document.to_dict()
     return None
+
+
+"""Account-scoped durable storage for autonomous agent task requests."""
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from google.cloud import firestore
+
+
+def _agent_tasks_collection(user_id: int):
+    client = get_firestore_client()
+    if client is None:
+        raise RuntimeError("Firestore is not enabled.")
+    return client.collection("users").document(str(user_id)).collection("agent_tasks")
+
+
+def create_agent_task(user_id: int, goal: str) -> dict:
+    collection = _agent_tasks_collection(user_id)
+    now = datetime.now(timezone.utc).isoformat()
+    task_id = uuid4().hex
+    payload = {
+        "id": task_id,
+        "goal": goal,
+        "status": "queued",
+        "current_step": None,
+        "steps_completed": 0,
+        "steps_total": 0,
+        "requires_approval": False,
+        "result": None,
+        "error": None,
+        "created_at": now,
+        "updated_at": now,
+    }
+    collection.document(task_id).create(payload)
+    return payload
+
+
+def get_agent_task(user_id: int, task_id: str) -> dict | None:
+    snapshot = _agent_tasks_collection(user_id).document(task_id).get()
+    return snapshot.to_dict() if snapshot.exists else None
+
+
+def list_agent_tasks(user_id: int, limit: int = 20) -> list[dict]:
+    snapshots = (
+        _agent_tasks_collection(user_id)
+        .order_by("created_at", direction=firestore.Query.DESCENDING)
+        .limit(limit)
+        .stream()
+    )
+    return [snapshot.to_dict() for snapshot in snapshots]
+
+
+def cancel_agent_task(user_id: int, task_id: str) -> dict | None:
+    reference = _agent_tasks_collection(user_id).document(task_id)
+    transaction = get_firestore_client().transaction()
+
+    @firestore.transactional
+    def _cancel(transaction):
+        snapshot = reference.get(transaction=transaction)
+        if not snapshot.exists:
+            return None
+        payload = snapshot.to_dict()
+        if payload.get("status") in {"completed", "failed", "cancelled"}:
+            return payload
+        payload.update({
+            "status": "cancelled",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
+        transaction.set(reference, payload)
+        return payload
+
+    return _cancel(transaction)
