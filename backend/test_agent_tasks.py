@@ -67,6 +67,18 @@ def test_agent_plan_preview_requires_authentication():
     assert response.status_code == 401
 
 
+def test_agent_execution_available_with_keyless_planner_and_firestore(monkeypatch):
+    monkeypatch.delenv("AGENT_WORKFLOW_ENABLED", raising=False)
+    monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: True)
+    assert agent_tasks._agent_execution_available()
+
+
+def test_agent_execution_can_be_disabled_explicitly(monkeypatch):
+    monkeypatch.setenv("AGENT_WORKFLOW_ENABLED", "false")
+    monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: True)
+    assert agent_tasks._agent_execution_available() is False
+
+
 def test_agent_task_storage_disabled_fails_closed(monkeypatch, tmp_path):
     monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: False)
     headers = _auth_headers(monkeypatch, tmp_path)
