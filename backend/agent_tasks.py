@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 import firestore_store
 from auth import UserResponse, get_current_user
 from agent_planner import PlannerUnavailable, create_agent_plan
+from agent_task_state import InvalidAgentTaskTransition
 from agent_browser import BrowserWorkerUnavailable, browser_worker_config, read_public_page, _assert_public_destination
 from datetime import datetime, timezone
 
@@ -182,6 +183,36 @@ async def cancel_task(task_id: str, user: UserResponse = Depends(get_current_use
         task = firestore_store.cancel_agent_task(user.id, task_id)
     except Exception:
         logger.exception("Could not cancel autonomous agent task")
+        raise HTTPException(status_code=503, detail="Agent task storage is temporarily unavailable.")
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    return task
+
+
+@router.post("/tasks/{task_id}/pause", response_model=AgentTaskResponse)
+async def pause_task(task_id: str, user: UserResponse = Depends(get_current_user)):
+    _require_durable_storage()
+    try:
+        task = firestore_store.transition_agent_task(user.id, task_id, "paused")
+    except InvalidAgentTaskTransition as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except Exception:
+        logger.exception("Could not pause autonomous agent task")
+        raise HTTPException(status_code=503, detail="Agent task storage is temporarily unavailable.")
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    return task
+
+
+@router.post("/tasks/{task_id}/resume", response_model=AgentTaskResponse)
+async def resume_task(task_id: str, user: UserResponse = Depends(get_current_user)):
+    _require_durable_storage()
+    try:
+        task = firestore_store.transition_agent_task(user.id, task_id, "queued")
+    except InvalidAgentTaskTransition as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except Exception:
+        logger.exception("Could not resume autonomous agent task")
         raise HTTPException(status_code=503, detail="Agent task storage is temporarily unavailable.")
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
