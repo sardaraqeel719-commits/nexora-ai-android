@@ -150,8 +150,7 @@ async def update_task_progress_step(
         raise workflow.FatalError(str(exc)) from exc
 
 
-@wf.step(max_retries=0, cancellable=True)
-async def read_public_page_step(
+async def _read_public_page_impl(
     user_id: int,
     url: str,
     title: str = "",
@@ -201,6 +200,16 @@ async def read_public_page_step(
         raise
     except Exception as exc:
         raise workflow.FatalError("The public page could not be safely read.") from exc
+
+
+@wf.step(max_retries=0, cancellable=True)
+async def read_public_page_step(
+    user_id: int,
+    url: str,
+    title: str = "",
+    snippet: str = "",
+) -> dict:
+    return await _read_public_page_impl(user_id, url, title, snippet)
 
 
 @wf.step(max_retries=0)
