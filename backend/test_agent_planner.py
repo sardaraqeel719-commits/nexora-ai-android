@@ -79,3 +79,48 @@ def test_planner_rejects_private_network_url(monkeypatch):
     monkeypatch.setattr(agent_planner, "AsyncOpenAI", FakeAsyncClient)
     with pytest.raises(agent_planner.PlannerUnavailable):
         asyncio.run(agent_planner.create_agent_plan("Visit local admin"))
+
+def test_local_search_planner_works_without_model_credentials(monkeypatch):
+    monkeypatch.delenv("AGENT_GROQ_FREE_TIER_CONFIRMED", raising=False)
+    monkeypatch.delenv("AGENT_GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("AGENT_GROQ_MODEL", raising=False)
+    monkeypatch.setattr(agent_planner, "search_web", lambda query, max_results: [
+        {"title": "Solar overview", "url": "https://example.com/solar", "snippet": "Public source"},
+        {"title": "Energy report", "url": "https://example.org/energy", "snippet": "Public source"},
+    ])
+    plan = asyncio.run(agent_planner.create_agent_plan(
+        "Research solar energy and summarize the key findings"
+    ))
+    assert plan.metadata["planner_mode"] == "local_search"
+    assert len(plan.actions) == 2
+    assert all(action.kind == ActionKind.READ_PAGE for action in plan.actions)
+
+
+def test_local_search_planner_discards_private_destinations(monkeypatch):
+    monkeypatch.delenv("AGENT_GROQ_FREE_TIER_CONFIRMED", raising=False)
+    monkeypatch.delenv("AGENT_GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("AGENT_GROQ_MODEL", raising=False)
+    monkeypatch.setattr(agent_planner, "search_web", lambda query, max_results: [
+        {"title": "Unsafe", "url": "http://127.0.0.1/admin", "snippet": "unsafe"},
+    ])
+    with pytest.raises(agent_planner.PlannerUnavailable):
+        asyncio.run(agent_planner.create_agent_plan("Research a private local admin page"))
+
+
+def test_local_extractive_summary_does_not_require_model_api(monkeypatch):
+    def unavailable():
+        raise agent_planner.PlannerUnavailable("No model configured")
+    monkeypatch.setattr(agent_planner, "_planner_client", unavailable)
+    result = asyncio.run(agent_planner.summarize_agent_research(
+        "solar energy",
+        [{
+            "title": "Solar report",
+            "url": "https://example.com/solar",
+            "text": "Solar energy converts sunlight into electricity. "
+                    "Photovoltaic panels generate power from sunlight. "
+                    "This is a sufficiently long third sentence for extraction.",
+        }],
+    ))
+    assert "local extractive summary" in result.lower()
+    assert "Solar energy converts sunlight into electricity." in result
+    assert "Limitations" in result
