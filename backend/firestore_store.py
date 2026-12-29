@@ -6,7 +6,7 @@ from functools import lru_cache
 
 from agent_task_state import (
     assert_task_lease, claim_task_record, renew_task_lease_record,
-    transition_task_record,
+    transition_task_record, update_task_record,
 )
 from google.cloud import firestore as google_firestore
 
@@ -204,6 +204,7 @@ def create_agent_task(user_id: int, goal: str) -> dict:
         "updated_at": now,
         "version": 0,
         "events": [],
+        "workflow_run_id": None,
     }
     collection.document(task_id).create(payload)
     return payload
@@ -254,6 +255,7 @@ def claim_agent_task(
     task_id: str,
     worker_id: str,
     lease_seconds: int = 90,
+    event_id: str | None = None,
 ) -> dict | None:
     """Atomically claim a queued task for one isolated worker."""
     if not worker_id or len(worker_id) > 128:
@@ -271,7 +273,8 @@ def claim_agent_task(
         current = snapshot.to_dict() or {}
         now = datetime.now(timezone.utc)
         updated = claim_task_record(
-            current, worker_id, now=now, lease_seconds=lease_seconds
+            current, worker_id, now=now, lease_seconds=lease_seconds,
+            event_id=event_id,
         )
         transaction.set(reference, updated, merge=False)
         return updated
@@ -287,6 +290,7 @@ def transition_agent_task(
     *,
     worker_id: str | None = None,
     updates: dict | None = None,
+    event_id: str | None = None,
 ) -> dict | None:
     """Atomically advance one task through the validated lifecycle.
 
@@ -302,6 +306,8 @@ def transition_agent_task(
         if not snapshot.exists:
             return None
         current = snapshot.to_dict() or {}
+        if event_id and any(event.get("event_id") == event_id for event in current.get("events", [])):
+            return current
         if worker_id is not None:
             assert_task_lease(current, worker_id)
         updated = transition_task_record(
@@ -309,6 +315,7 @@ def transition_agent_task(
             new_status,
             updated_at=datetime.now(timezone.utc).isoformat(),
             updates=updates,
+            event_id=event_id,
         )
         transaction.set(reference, updated, merge=False)
         return updated
@@ -322,6 +329,7 @@ def renew_agent_task_lease(
     task_id: str,
     worker_id: str,
     lease_seconds: int = 90,
+    event_id: str | None = None,
 ) -> dict | None:
     """Atomically renew a worker's lease before it expires."""
     if lease_seconds < 15 or lease_seconds > 300:
@@ -340,11 +348,46 @@ def renew_agent_task_lease(
             worker_id,
             now=datetime.now(timezone.utc),
             lease_seconds=lease_seconds,
+            event_id=event_id,
         )
         transaction.set(reference, updated, merge=False)
         return updated
 
     return _renew(transaction)
+
+
+
+
+def update_agent_task_progress(
+    user_id: int,
+    task_id: str,
+    worker_id: str,
+    updates: dict,
+    event_id: str,
+) -> dict | None:
+    """Persist idempotent step progress for the current worker."""
+    reference = _agent_tasks_collection(user_id).document(task_id)
+    transaction = get_firestore_client().transaction()
+
+    @google_firestore.transactional
+    def _update(transaction):
+        snapshot = reference.get(transaction=transaction)
+        if not snapshot.exists:
+            return None
+        current = snapshot.to_dict() or {}
+        if any(event.get("event_id") == event_id for event in current.get("events", [])):
+            return current
+        assert_task_lease(current, worker_id)
+        updated = update_task_record(
+            current,
+            updates,
+            updated_at=datetime.now(timezone.utc).isoformat(),
+            event_id=event_id,
+        )
+        transaction.set(reference, updated, merge=False)
+        return updated
+
+    return _update(transaction)
 
 
 
@@ -354,12 +397,17 @@ def reserve_agent_browser_session(
     usage_month: str,
     daily_limit: int = 3,
     monthly_limit: int = 100,
+    reservation_id: str | None = None,
 ) -> bool:
     """Atomically reserve one conservative read-only browser session."""
     client = get_firestore_client()
     if client is None:
         raise RuntimeError("Firestore is not enabled.")
     global_ref = client.collection("agent_browser_quotas").document(usage_month)
+    reservation_ref = (
+        client.collection("agent_browser_reservations").document(reservation_id)
+        if reservation_id else None
+    )
     daily_ref = (
         client.collection("users")
         .document(str(user_id))
@@ -370,6 +418,11 @@ def reserve_agent_browser_session(
 
     @google_firestore.transactional
     def _reserve(transaction):
+        if reservation_ref is not None:
+            reservation_snapshot = reservation_ref.get(transaction=transaction)
+            if reservation_snapshot.exists:
+                existing = reservation_snapshot.to_dict() or {}
+                return existing.get("user_id") == user_id
         global_snapshot = global_ref.get(transaction=transaction)
         daily_snapshot = daily_ref.get(transaction=transaction)
         monthly_used = int((global_snapshot.to_dict() or {}).get("sessions", 0))
@@ -385,6 +438,13 @@ def reserve_agent_browser_session(
             "sessions": daily_used + 1,
             "updated_at": now,
         }, merge=True)
+        if reservation_ref is not None:
+            transaction.set(reservation_ref, {
+                "user_id": user_id,
+                "usage_date": usage_date,
+                "usage_month": usage_month,
+                "created_at": now,
+            })
         return True
 
     return _reserve(transaction)
