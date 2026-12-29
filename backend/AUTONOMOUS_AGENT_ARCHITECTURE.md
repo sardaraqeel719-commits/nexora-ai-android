@@ -34,7 +34,7 @@ The existing FastAPI app is hosted on Vercel. Do not run full Chromium inside a 
 1. Safety contracts: typed plans, URL validation, approval policy, unit tests. Initial foundation in this branch.
 2. Model adapter and planner: structured plans, provider capability checks, no-provider/quota fallback.
 3. Durable task API: per-user jobs, status, cancellation, quota accounting. Initial authenticated Firestore-backed request/status/cancel endpoints are now added; task execution is not yet enabled.
-4. Browser worker: isolated browser execution and real-world verification.
+4. Browser worker: initial authenticated read-only Browserless/Playwright connector is now implemented behind explicit feature and free-tier flags. It blocks non-GET requests, downloads, media, local/private destinations, and user sessions; global usage is capped at 100 sessions/month and 3 per user/day. It is not yet enabled or live until no-card provider credentials and Firestore quota storage are configured. Full interactive execution and end-to-end verification remain future work.
 5. Android Agent workspace: submit tasks, follow progress, approve sensitive actions, inspect artifacts.
 6. Expanded tools: research, files, code workspace, documents, integrations.
 7. Evaluation and hardening: prompt injection, SSRF, abuse, permissions, resilience, and free-tier exhaustion tests.
