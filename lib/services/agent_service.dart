@@ -163,12 +163,12 @@ class AgentService {
   }
 
 
-  Future<AgentChatResponse> researchMessage(String message) async {
+  Future<AgentChatResponse> researchMessage(String message, {List<String> context = const []}) async {
     final response = await _client
         .post(
           _uri('/v1/agent/chat'),
           headers: await _headers(json: true),
-          body: jsonEncode({'message': message.trim()}),
+          body: jsonEncode({'message': message.trim(), 'context': context}),
         )
         .timeout(const Duration(seconds: 50));
     final data = _decode(response);
