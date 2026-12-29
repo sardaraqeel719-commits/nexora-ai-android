@@ -1,0 +1,90 @@
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+
+import main
+import agent_tasks
+
+
+def _auth_headers(monkeypatch, tmp_path):
+    import auth
+    monkeypatch.setenv("AUTH_SECRET_KEY", "test-secret-key-with-at-least-32-characters")
+    monkeypatch.setenv("AUTH_DATABASE_PATH", str(tmp_path / "agent-users.db"))
+    monkeypatch.setattr("auth._send_email", lambda *args: None)
+    with TestClient(main.app) as client:
+        client.post("/v1/auth/register", json={
+            "email": "agent@example.com", "password": "long-secure-password"
+        })
+        token = auth._issue_action_token(1, "verify_email")
+        response = client.post("/v1/auth/verify-email", json={"token": token})
+        return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def test_agent_task_requires_authentication():
+    with TestClient(main.app) as client:
+        assert client.post("/v1/agent/tasks", json={"goal": "Research public websites"}).status_code == 401
+
+
+def test_agent_task_storage_disabled_fails_closed(monkeypatch, tmp_path):
+    monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: False)
+    headers = _auth_headers(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/agent/tasks",
+            json={"goal": "Research public websites and summarize findings"},
+            headers=headers,
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "agent_storage_unavailable"
+
+
+def test_agent_task_create_list_get_cancel(monkeypatch, tmp_path):
+    store = {}
+    monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: True)
+
+    def create(user_id, goal):
+        task = {
+            "id": "task-123", "goal": goal, "status": "queued",
+            "current_step": None, "steps_completed": 0, "steps_total": 0,
+            "requires_approval": False, "result": None, "error": None,
+            "created_at": "2026-12-29T00:00:00+00:00",
+            "updated_at": "2026-12-29T00:00:00+00:00",
+        }
+        store[(user_id, "task-123")] = task
+        return task
+
+    monkeypatch.setattr(agent_tasks.firestore_store, "create_agent_task", create)
+    monkeypatch.setattr(agent_tasks.firestore_store, "list_agent_tasks", lambda user_id: list(store.values()))
+    monkeypatch.setattr(agent_tasks.firestore_store, "get_agent_task", lambda user_id, task_id: store.get((user_id, task_id)))
+
+    def cancel(user_id, task_id):
+        task = store.get((user_id, task_id))
+        if task:
+            task = {**task, "status": "cancelled"}
+            store[(user_id, task_id)] = task
+        return task
+
+    monkeypatch.setattr(agent_tasks.firestore_store, "cancel_agent_task", cancel)
+    headers = _auth_headers(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        created = client.post(
+            "/v1/agent/tasks",
+            json={"goal": "Research public websites and summarize findings"},
+            headers=headers,
+        )
+        assert created.status_code == 202
+        task_id = created.json()["id"]
+        assert client.get("/v1/agent/tasks", headers=headers).json()["tasks"][0]["id"] == task_id
+        assert client.get(f"/v1/agent/tasks/{task_id}", headers=headers).status_code == 200
+        cancelled = client.post(f"/v1/agent/tasks/{task_id}/cancel", headers=headers)
+        assert cancelled.status_code == 200
+        assert cancelled.json()["status"] == "cancelled"
+
+
+def test_agent_task_is_private_to_user(monkeypatch, tmp_path):
+    monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(agent_tasks.firestore_store, "get_agent_task", lambda user_id, task_id: None)
+    headers = _auth_headers(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        response = client.get("/v1/agent/tasks/another-users-task", headers=headers)
+    assert response.status_code == 404
