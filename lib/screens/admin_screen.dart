@@ -110,9 +110,15 @@ class _AdminScreenState extends State<AdminScreen> {
       final devices = (result['devices'] as num?)?.toInt() ?? 0;
       final sent = (result['sent'] as num?)?.toInt() ?? 0;
       final failed = (result['failed'] as num?)?.toInt() ?? 0;
+      final reasons = result['failure_reasons'];
+      final reasonText = reasons is Map
+          ? reasons.entries.map((entry) => '${entry.key}: ${entry.value}').join(', ')
+          : '';
       final message = devices == 0
-          ? 'No devices are registered yet. Open NEXZIN AI on a device and sign in, then try again.'
-          : 'FCM accepted $sent of $devices devices for delivery. Failed: $failed. Offline devices can receive it when they reconnect (within 28 days).';
+          ? 'No registered devices. Reopen NEXZIN AI, allow notifications, and sign in again.'
+          : sent > 0
+              ? 'FCM accepted $sent of $devices devices. Failed: $failed.'
+              : 'Firebase accepted 0 of $devices devices. ${reasonText.isEmpty ? 'Check Firebase project credentials and registered device tokens.' : reasonText}';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (mounted) {
@@ -169,7 +175,11 @@ class _AdminScreenState extends State<AdminScreen> {
         );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text((result['devices'] ?? 0) == 0 ? 'This user has no registered devices. Ask them to open the app and sign in.' : 'FCM accepted ' + (result['sent'] ?? 0).toString() + ' devices for delivery. Failed: ' + (result['failed'] ?? 0).toString() + '. Offline devices can receive it when they reconnect (within 28 days).')),
+            SnackBar(content: Text(
+              (result['devices'] ?? 0) == 0
+                  ? 'No registered devices. Ask this user to reopen NEXZIN AI, allow notifications, and sign in again.'
+                  : 'Firebase accepted ${(result['sent'] ?? 0)} devices; failed ${(result['failed'] ?? 0)}. ${result['failure_reasons'] is Map ? (result['failure_reasons'] as Map).entries.map((e) => '${e.key}: ${e.value}').join(', ') : ''}',
+            )),
           );
         }
       } catch (error) {
