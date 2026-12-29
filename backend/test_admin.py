@@ -40,3 +40,23 @@ def test_fcm_send_reports_no_registered_devices_without_claiming_success():
         "sent": 0,
         "failed": 0,
     }
+
+
+
+def test_fcm_batch_reports_provider_error_codes(monkeypatch):
+    import admin
+
+    class FakeResponse:
+        success = False
+        exception = type("FakeSenderMismatch", (Exception,), {"code": "SENDER_ID_MISMATCH"})()
+
+    class FakeResult:
+        success_count = 0
+        failure_count = 1
+        responses = [FakeResponse()]
+
+    monkeypatch.setattr(admin.messaging, "send_each_for_multicast", lambda message: FakeResult())
+    result = _send_fcm_batches([(None, "test-device-token")], "Hello", "Test", "admin_broadcast")
+    assert result["sent"] == 0
+    assert result["failed"] == 1
+    assert result["failure_reasons"] == {"SENDER_ID_MISMATCH": 1}
