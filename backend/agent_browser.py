@@ -136,7 +136,14 @@ async def read_public_page(url: str) -> dict:
                     if request.resource_type in {"image", "media", "font"}:
                         await route.abort()
                         return
-                    await route.continue_()
+                    # Playwright's normal continue_ follows redirects without invoking
+                    # this handler again. Fetch one hop only and reject every redirect
+                    # so a public URL cannot bounce the remote browser to a private host.
+                    response = await route.fetch(max_redirects=0, timeout=15000)
+                    if 300 <= response.status < 400:
+                        await route.abort()
+                        return
+                    await route.fulfill(response=response)
                 except Exception:
                     await route.abort()
 
