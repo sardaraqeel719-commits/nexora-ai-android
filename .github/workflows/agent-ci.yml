@@ -2,7 +2,7 @@ name: NEXORA Agent Backend CI
 
 on:
   push:
-    branches: [main]
+    branches: [feature/autonomous-agent-platform, main]
     paths:
       - "backend/**"
       - ".python-version"
