@@ -73,7 +73,15 @@ class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
     });
     _scrollToBottom();
     try {
-      final result = await _service.researchMessage(message);
+      final previousUserMessages = _messages
+          .where((entry) => entry.isUser)
+          .map((entry) => entry.text)
+          .toList();
+      if (previousUserMessages.isNotEmpty) previousUserMessages.removeLast();
+      final context = previousUserMessages.length > 4
+          ? previousUserMessages.sublist(previousUserMessages.length - 4)
+          : previousUserMessages;
+      final result = await _service.researchMessage(message, context: context);
       if (!mounted) return;
       setState(() {
         _messages.add(_AgentChatEntry(
