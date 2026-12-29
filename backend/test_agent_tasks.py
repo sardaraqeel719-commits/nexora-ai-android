@@ -160,3 +160,49 @@ def test_agent_task_pause_rejects_missing_task(monkeypatch, tmp_path):
     with TestClient(main.app) as client:
         response = client.post("/v1/agent/tasks/missing/pause", headers=headers)
     assert response.status_code == 404
+
+
+
+def test_browser_read_uses_authenticated_user_for_quota(monkeypatch, tmp_path):
+    monkeypatch.setenv("AGENT_BROWSER_ENABLED", "true")
+    monkeypatch.setenv("AGENT_BROWSER_FREE_TIER_CONFIRMED", "true")
+    monkeypatch.setenv("BROWSERLESS_API_KEY", "test-token")
+    headers = _auth_headers(monkeypatch, tmp_path)
+    monkeypatch.setattr(agent_tasks, "browser_worker_config", lambda: ("wss://approved", "token"))
+    async def safe_destination(url):
+        return None
+    monkeypatch.setattr(agent_tasks, "_assert_public_destination", safe_destination)
+    observed = {}
+    def reserve(user_id, *args, **kwargs):
+        observed["user_id"] = user_id
+        return False
+    monkeypatch.setattr(agent_tasks.firestore_store, "reserve_agent_browser_session", reserve)
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/agent/browser/read",
+            json={"url": "https://example.com"},
+            headers=headers,
+        )
+    assert response.status_code == 429
+    assert observed["user_id"] == 1
+
+
+def test_browser_read_fails_closed_when_quota_storage_errors(monkeypatch, tmp_path):
+    monkeypatch.setenv("AGENT_BROWSER_ENABLED", "true")
+    monkeypatch.setenv("AGENT_BROWSER_FREE_TIER_CONFIRMED", "true")
+    monkeypatch.setenv("BROWSERLESS_API_KEY", "test-token")
+    headers = _auth_headers(monkeypatch, tmp_path)
+    monkeypatch.setattr(agent_tasks, "browser_worker_config", lambda: ("wss://approved", "token"))
+    async def safe_destination(url):
+        return None
+    monkeypatch.setattr(agent_tasks, "_assert_public_destination", safe_destination)
+    def fail_storage(*args, **kwargs):
+        raise RuntimeError("connection reset")
+    monkeypatch.setattr(agent_tasks.firestore_store, "reserve_agent_browser_session", fail_storage)
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/agent/browser/read",
+            json={"url": "https://example.com"},
+            headers=headers,
+        )
+    assert response.status_code == 503
