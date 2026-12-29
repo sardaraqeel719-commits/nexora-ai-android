@@ -4,6 +4,8 @@ import os
 from datetime import datetime, timezone
 from functools import lru_cache
 
+from agent_task_state import transition_task_record
+
 import firebase_admin
 from firebase_admin import auth as firebase_auth, credentials, firestore
 
@@ -222,7 +224,7 @@ def cancel_agent_task(user_id: int, task_id: str) -> dict | None:
     reference = _agent_tasks_collection(user_id).document(task_id)
     transaction = get_firestore_client().transaction()
 
-    @firestore.transactional
+    @google_firestore.transactional
     def _cancel(transaction):
         snapshot = reference.get(transaction=transaction)
         if not snapshot.exists:
@@ -238,6 +240,43 @@ def cancel_agent_task(user_id: int, task_id: str) -> dict | None:
         return payload
 
     return _cancel(transaction)
+
+
+
+def transition_agent_task(
+    user_id: int,
+    task_id: str,
+    new_status: str,
+    *,
+    worker_id: str | None = None,
+    updates: dict | None = None,
+) -> dict | None:
+    """Atomically advance one task through the validated lifecycle.
+
+    Worker ownership is checked when a task has a lease owner. Callers cannot
+    rewrite identity, goal, timestamps, event history, or lifecycle metadata.
+    """
+    reference = _agent_tasks_collection(user_id).document(task_id)
+    transaction = get_firestore_client().transaction()
+
+    @google_firestore.transactional
+    def _transition(transaction):
+        snapshot = reference.get(transaction=transaction)
+        if not snapshot.exists:
+            return None
+        current = snapshot.to_dict() or {}
+        if worker_id is not None and current.get("lease_owner") != worker_id:
+            raise ValueError("Agent task lease is not owned by this worker.")
+        updated = transition_task_record(
+            current,
+            new_status,
+            updated_at=datetime.now(timezone.utc).isoformat(),
+            updates=updates,
+        )
+        transaction.set(reference, updated, merge=False)
+        return updated
+
+    return _transition(transaction)
 
 
 def reserve_agent_browser_session(
