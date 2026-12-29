@@ -103,6 +103,10 @@ def _local_extractive_summary(goal: str, pages: list[dict]) -> str:
             for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
             if len(sentence.strip()) >= 35
         ]
+        if not sentences and text.strip():
+            # Search snippets are often short fragments rather than full sentences.
+            # Preserve that evidence instead of silently returning an empty report.
+            sentences = [re.sub(r"\s+", " ", text.strip())[:500]]
         if not sentences:
             continue
         ranked = []

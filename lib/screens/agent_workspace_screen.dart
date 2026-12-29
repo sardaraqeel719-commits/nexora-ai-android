@@ -1,8 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/agent_service.dart';
+
+class _AgentChatEntry {
+  const _AgentChatEntry({
+    required this.text,
+    required this.isUser,
+    this.sources = const [],
+    this.note,
+  });
+  final String text;
+  final bool isUser;
+  final List<AgentChatSource> sources;
+  final String? note;
+}
 
 class AgentWorkspaceScreen extends StatefulWidget {
   const AgentWorkspaceScreen({super.key, AgentService? service})
@@ -17,62 +32,120 @@ class AgentWorkspaceScreen extends StatefulWidget {
 class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
   static const _accent = Color(0xFF91A9FF);
   late final AgentService _service = widget._service ?? AgentService();
-  final _goalController = TextEditingController();
+  final _messageController = TextEditingController();
+  final _scrollController = ScrollController();
+  final List<_AgentChatEntry> _messages = [
+    const _AgentChatEntry(
+      text: 'السلام علیکم! میں NEXORA Agent ہوں۔ آپ مجھ سے کوئی سوال پوچھیں یا کہیں کہ ویب پر تلاش کر کے معلومات، تازہ خبریں، موازنہ یا خلاصہ بتاؤں۔ میں دستیاب عوامی سرچ ذرائع سے تحقیق کر کے جواب اور اصل لنکس دوں گا۔',
+      isUser: false,
+      note: 'فی الحال تحقیق عوامی سرچ نتائج کے snippets پر مبنی ہے؛ مکمل ویب صفحات پڑھنے کے لیے الگ مفت browser provider درکار ہے۔',
+    ),
+  ];
   AgentTaskList? _taskList;
-  Map<String, dynamic>? _plan;
   bool _loading = true;
   bool _busy = false;
-  String? _error;
-  String? _notice;
+  String? _taskError;
+  String? _taskNotice;
   Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
-    _refresh();
+    _refreshTasks();
   }
 
   @override
   void dispose() {
-    _goalController.dispose();
+    _messageController.dispose();
+    _scrollController.dispose();
     _pollTimer?.cancel();
     if (widget._service == null) _service.close();
     super.dispose();
   }
 
-  Future<void> _refresh() async {
+  Future<void> _sendMessage() async {
+    final message = _messageController.text.trim();
+    if (message.length < 2 || _busy) return;
+    _messageController.clear();
     setState(() {
-      _loading = true;
-      _error = null;
+      _messages.add(_AgentChatEntry(text: message, isUser: true));
+      _busy = true;
     });
+    _scrollToBottom();
+    try {
+      final previousUserMessages = _messages
+          .where((entry) => entry.isUser)
+          .map((entry) => entry.text)
+          .toList();
+      if (previousUserMessages.isNotEmpty) previousUserMessages.removeLast();
+      final context = previousUserMessages.length > 4
+          ? previousUserMessages.sublist(previousUserMessages.length - 4)
+          : previousUserMessages;
+      final result = await _service.researchMessage(message, context: context);
+      if (!mounted) return;
+      setState(() {
+        _messages.add(_AgentChatEntry(
+          text: result.reply,
+          isUser: false,
+          sources: result.sources,
+          note: result.message,
+        ));
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _messages.add(_AgentChatEntry(
+          text: 'معذرت، اس سوال پر قابلِ اعتماد عوامی نتائج حاصل نہیں ہو سکے۔\n\n${error.toString().replaceFirst('Exception: ', '')}',
+          isUser: false,
+        ));
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        _scrollToBottom();
+      }
+    }
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  Future<void> _refreshTasks() async {
+    if (mounted) setState(() => _loading = true);
     try {
       final result = await _service.listTasks();
       if (!mounted) return;
       setState(() {
         _taskList = result;
         _loading = false;
+        _taskError = null;
       });
       _syncTaskPolling();
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = error.toString().replaceFirst('Exception: ', '');
+        _taskError = error.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
     }
   }
 
-
   void _syncTaskPolling() {
     final hasActiveTask = _taskList?.tasks.any(
-          (task) => const {'planning', 'running', 'verifying', 'awaiting_approval'}
-              .contains(task.status),
-        ) ??
-        false;
+          (task) => const {'planning', 'running', 'verifying', 'awaiting_approval'}.contains(task.status),
+        ) ?? false;
     if (hasActiveTask && _pollTimer == null) {
       _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
         if (!mounted || _loading || _busy) return;
-        _refresh();
+        _refreshTasks();
       });
     } else if (!hasActiveTask) {
       _pollTimer?.cancel();
@@ -80,77 +153,24 @@ class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
     }
   }
 
-  Future<void> _run(Future<void> Function() action, String successMessage) async {
+  Future<void> _taskRun(Future<void> Function() action, String successMessage) async {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _error = null;
-      _notice = null;
+      _taskError = null;
+      _taskNotice = null;
     });
     try {
       await action();
       if (!mounted) return;
-      setState(() => _notice = successMessage);
-      await _refresh();
+      setState(() => _taskNotice = successMessage);
+      await _refreshTasks();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+      setState(() => _taskError = error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<void> _previewPlan() async {
-    final goal = _goalController.text.trim();
-    if (goal.length < 8) {
-      setState(() => _error = 'Please describe your task in at least 8 characters.');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-      _notice = null;
-      _plan = null;
-    });
-    try {
-      final plan = await _service.plan(goal);
-      if (!mounted) return;
-      setState(() => _plan = plan);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _saveTask() async {
-    final goal = _goalController.text.trim();
-    if (goal.length < 8) {
-      setState(() => _error = 'Please describe your task in at least 8 characters.');
-      return;
-    }
-    await _run(() async {
-      await _service.createTask(goal);
-      _goalController.clear();
-      _plan = null;
-    }, 'Task saved. Execution will remain disabled until the free providers are configured.');
-  }
-
-  Future<void> _startTask(AgentTask task) async {
-    await _run(() => _service.startTask(task.id), 'Task sent to the Agent workflow.');
-  }
-
-  Future<void> _taskAction(AgentTask task, String action) async {
-    await _run(() async {
-      if (action == 'cancel') {
-        await _service.cancelTask(task.id);
-      } else if (action == 'pause') {
-        await _service.pauseTask(task.id);
-      } else {
-        await _service.resumeTask(task.id);
-      }
-    }, 'Task updated.');
   }
 
   Color _statusColor(String status) {
@@ -168,6 +188,67 @@ class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
     }
   }
 
+  Widget _sourceList(List<AgentChatSource> sources) {
+    if (sources.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 12),
+        const Text('ذرائع / Sources', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+        const SizedBox(height: 5),
+        ...sources.map((source) => Padding(
+          padding: const EdgeInsets.only(bottom: 7),
+          child: InkWell(
+            onTap: () async {
+              final uri = Uri.tryParse(source.url);
+              if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              }
+            },
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.open_in_new_rounded, size: 15, color: _accent),
+                const SizedBox(width: 7),
+                Expanded(child: Text(source.title, style: const TextStyle(color: _accent, fontSize: 12, decoration: TextDecoration.underline))),
+              ],
+            ),
+          ),
+        )),
+      ],
+    );
+  }
+
+  Widget _chatBubble(_AgentChatEntry entry) {
+    return Align(
+      alignment: entry.isUser ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 340),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: entry.isUser ? const Color(0xFF253C73) : const Color(0xFF111D32),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (entry.isUser)
+              SelectableText(entry.text)
+            else
+              MarkdownBody(data: entry.text, selectable: true),
+            _sourceList(entry.sources),
+            if (entry.note?.isNotEmpty == true) ...[
+              const SizedBox(height: 10),
+              Text(entry.note!, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _taskCard(AgentTask task) {
     final status = task.status;
     final canCancel = !const {'completed', 'failed', 'cancelled'}.contains(status);
@@ -175,76 +256,38 @@ class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
     final canResume = status == 'paused';
     final canStart = status == 'queued' && (_taskList?.executionAvailable ?? false);
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF111D32),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
             Expanded(child: Text(task.goal, style: const TextStyle(fontWeight: FontWeight.w600))),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-              decoration: BoxDecoration(
-                color: _statusColor(status).withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(status.replaceAll('_', ' ').toUpperCase(),
-                  style: TextStyle(color: _statusColor(status), fontSize: 10, fontWeight: FontWeight.bold)),
-            ),
+            Text(status.toUpperCase(), style: TextStyle(color: _statusColor(status), fontSize: 10, fontWeight: FontWeight.bold)),
           ]),
           if (task.currentStep?.isNotEmpty == true) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 7),
             Text(task.currentStep!, style: const TextStyle(color: Colors.white70, fontSize: 12)),
           ],
           if (task.stepsTotal > 0) ...[
             const SizedBox(height: 8),
             LinearProgressIndicator(value: (task.stepsCompleted / task.stepsTotal).clamp(0.0, 1.0).toDouble()),
-            const SizedBox(height: 4),
-            Text('${task.stepsCompleted} / ${task.stepsTotal} steps', style: const TextStyle(color: Colors.white60, fontSize: 11)),
           ],
           if (task.result?.isNotEmpty == true) ...[
-            const SizedBox(height: 10),
-            Text(task.result!, style: const TextStyle(fontSize: 13)),
-          ],
-          if (task.error?.isNotEmpty == true) ...[
             const SizedBox(height: 8),
+            MarkdownBody(data: task.result!, selectable: true),
+          ],
+          if (task.error?.isNotEmpty == true)
             Text(task.error!, style: const TextStyle(color: Color(0xFFFF8B8B), fontSize: 12)),
-          ],
-          if (task.requiresApproval) ...[
-            const SizedBox(height: 8),
-            const Text('User approval is required before this action.', style: TextStyle(color: Color(0xFFFFD479), fontSize: 12)),
-          ],
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 4, children: [
-            if (canStart)
-              TextButton.icon(
-                onPressed: _busy ? null : () => _startTask(task),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('Start'),
-              ),
-            if (canPause)
-              TextButton.icon(
-                onPressed: _busy ? null : () => _taskAction(task, 'pause'),
-                icon: const Icon(Icons.pause_rounded),
-                label: const Text('Pause'),
-              ),
-            if (canResume)
-              TextButton.icon(
-                onPressed: _busy ? null : () => _taskAction(task, 'resume'),
-                icon: const Icon(Icons.play_circle_outline),
-                label: const Text('Resume'),
-              ),
-            if (canCancel)
-              TextButton.icon(
-                onPressed: _busy ? null : () => _taskAction(task, 'cancel'),
-                icon: const Icon(Icons.close_rounded),
-                label: const Text('Cancel'),
-              ),
+          Wrap(spacing: 6, children: [
+            if (canStart) TextButton(onPressed: _busy ? null : () => _taskRun(() => _service.startTask(task.id), 'Task started.'), child: const Text('Start')),
+            if (canPause) TextButton(onPressed: _busy ? null : () => _taskRun(() => _service.pauseTask(task.id), 'Task paused.'), child: const Text('Pause')),
+            if (canResume) TextButton(onPressed: _busy ? null : () => _taskRun(() => _service.resumeTask(task.id), 'Task resumed.'), child: const Text('Resume')),
+            if (canCancel) TextButton(onPressed: _busy ? null : () => _taskRun(() => _service.cancelTask(task.id), 'Task cancelled.'), child: const Text('Cancel')),
           ]),
         ],
       ),
@@ -259,112 +302,111 @@ class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
         title: const Text('Autonomous Agent'),
         actions: [
           IconButton(
-            onPressed: _busy || _loading ? null : _refresh,
+            onPressed: _loading ? null : _refreshTasks,
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Refresh tasks',
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+      body: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF263D78), Color(0xFF17294D)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Expanded(
+            child: ListView(
+              controller: _scrollController,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
               children: [
-                Icon(Icons.travel_explore_rounded, size: 28),
-                SizedBox(height: 10),
-                Text('Give the Agent a goal', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-                SizedBox(height: 6),
-                Text('Create a task, review its proposed plan, and track its progress. The first worker milestone supports read-only public research only.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF263D78), Color(0xFF17294D)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.travel_explore_rounded, size: 27),
+                      SizedBox(height: 8),
+                      Text('بات کریں، Agent تحقیق کرے گا', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      SizedBox(height: 5),
+                      Text('اپنا سوال عام چیٹ کی طرح لکھیں۔ Agent عوامی ویب سرچ کرے گا، دستیاب شواہد کا خلاصہ دے گا اور اصل ذرائع کے لنکس دکھائے گا۔', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ..._messages.map(_chatBubble),
+                if (_busy)
+                  const Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)),
+                        SizedBox(width: 9),
+                        Text('Agent ویب پر تلاش کر رہا ہے…', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      ]),
+                    ),
+                  ),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('Saved tasks and workflows', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  subtitle: Text(_taskList?.executionAvailable == true ? 'Execution ready' : 'Research task execution status', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                  children: [
+                    if (_taskNotice != null) Align(alignment: Alignment.centerLeft, child: Text(_taskNotice!, style: const TextStyle(color: Color(0xFF5BD6A0), fontSize: 12))),
+                    if (_taskError != null) Align(alignment: Alignment.centerLeft, child: Text(_taskError!, style: const TextStyle(color: Color(0xFFFF8B8B), fontSize: 12))),
+                    if (_loading)
+                      const Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())
+                    else if (tasks.isEmpty)
+                      const Padding(padding: EdgeInsets.all(12), child: Text('No saved tasks yet.', style: TextStyle(color: Colors.white60)))
+                    else
+                      ...tasks.map(_taskCard),
+                  ],
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _goalController,
-            minLines: 3,
-            maxLines: 6,
-            maxLength: 4000,
-            decoration: InputDecoration(
-              hintText: 'Example: Research three public sources about solar energy and summarize the key findings.',
-              filled: true,
-              fillColor: const Color(0xFF111D32),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+              decoration: const BoxDecoration(
+                color: Color(0xFF101A2C),
+                border: Border(top: BorderSide(color: Color(0x22FFFFFF))),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _messageController,
+                      minLines: 1,
+                      maxLines: 5,
+                      maxLength: 4000,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _sendMessage(),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        hintText: 'Agent سے کچھ پوچھیں…',
+                        filled: true,
+                        fillColor: const Color(0xFF111D32),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _busy ? null : _sendMessage,
+                    icon: const Icon(Icons.send_rounded),
+                    tooltip: 'Send to Agent',
+                  ),
+                ],
+              ),
             ),
           ),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _busy ? null : _previewPlan,
-                icon: const Icon(Icons.preview_outlined),
-                label: const Text('Preview plan'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: _busy ? null : _saveTask,
-                icon: const Icon(Icons.save_outlined),
-                label: const Text('Save task'),
-              ),
-            ),
-          ]),
-          if (_busy) ...[
-            const SizedBox(height: 12),
-            const LinearProgressIndicator(),
-          ],
-          if (_notice != null) ...[
-            const SizedBox(height: 12),
-            Text(_notice!, style: const TextStyle(color: Color(0xFF5BD6A0), fontSize: 12)),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(color: Color(0xFFFF8B8B), fontSize: 12)),
-          ],
-          if (_plan != null) ...[
-            const SizedBox(height: 18),
-            const Text('Proposed plan (not executed)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            ...((_plan!['actions'] as List? ?? const []).map((action) {
-              final item = action is Map ? action : const {};
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.radio_button_checked, color: _accent),
-                title: Text(item['description']?.toString() ?? item['kind']?.toString() ?? 'Step'),
-                subtitle: Text(item['requires_approval'] == true ? 'Approval required' : 'Read-only proposal'),
-              );
-            })),
-            const Text('A plan is only a proposal. No website action has been performed.', style: TextStyle(color: Colors.white60, fontSize: 11)),
-          ],
-          const SizedBox(height: 22),
-          Row(children: [
-            const Expanded(child: Text('Your tasks', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
-            if (_taskList?.executionAvailable == true)
-              const Text('Execution ready', style: TextStyle(color: Color(0xFF5BD6A0), fontSize: 11))
-            else
-              const Text('Execution not configured', style: TextStyle(color: Colors.white54, fontSize: 11)),
-          ]),
-          if (_taskList?.message?.isNotEmpty == true) ...[
-            const SizedBox(height: 5),
-            Text(_taskList!.message!, style: const TextStyle(color: Colors.white54, fontSize: 11)),
-          ],
-          const SizedBox(height: 10),
-          if (_loading)
-            const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
-          else if (tasks.isEmpty)
-            const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Text('No Agent tasks yet.', style: TextStyle(color: Colors.white60)))
-          else
-            ...tasks.map(_taskCard),
         ],
       ),
     );

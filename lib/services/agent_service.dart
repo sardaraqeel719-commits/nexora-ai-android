@@ -55,6 +55,26 @@ class AgentTaskList {
   final String? message;
 }
 
+class AgentChatSource {
+  const AgentChatSource({required this.title, required this.url, this.snippet = ''});
+  final String title;
+  final String url;
+  final String snippet;
+
+  factory AgentChatSource.fromJson(Map<String, dynamic> json) => AgentChatSource(
+        title: json['title']?.toString() ?? 'Public source',
+        url: json['url']?.toString() ?? '',
+        snippet: json['snippet']?.toString() ?? '',
+      );
+}
+
+class AgentChatResponse {
+  const AgentChatResponse({required this.reply, required this.sources, required this.message});
+  final String reply;
+  final List<AgentChatSource> sources;
+  final String message;
+}
+
 class AgentService {
   AgentService({
     http.Client? client,
@@ -140,6 +160,27 @@ class AgentService {
         )
         .timeout(const Duration(seconds: 35));
     return _decode(response);
+  }
+
+
+  Future<AgentChatResponse> researchMessage(String message, {List<String> context = const []}) async {
+    final response = await _client
+        .post(
+          _uri('/v1/agent/chat'),
+          headers: await _headers(json: true),
+          body: jsonEncode({'message': message.trim(), 'context': context}),
+        )
+        .timeout(const Duration(seconds: 50));
+    final data = _decode(response);
+    final rawSources = data['sources'];
+    return AgentChatResponse(
+      reply: data['reply']?.toString() ?? '',
+      sources: rawSources is List
+          ? rawSources.whereType<Map>().map((item) =>
+              AgentChatSource.fromJson(Map<String, dynamic>.from(item))).toList()
+          : const [],
+      message: data['message']?.toString() ?? '',
+    );
   }
 
   Future<AgentTask> createTask(String goal) async {

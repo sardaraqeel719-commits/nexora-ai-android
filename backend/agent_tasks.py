@@ -8,15 +8,29 @@ from pydantic import BaseModel, Field
 
 import firestore_store
 from auth import UserResponse, get_current_user
-from agent_planner import PlannerUnavailable, create_agent_plan, planner_configured
+from agent_planner import PlannerUnavailable, create_agent_plan, planner_configured, summarize_agent_research
 from agent_workflows import execute_agent_task
 from vercel import workflow
 from agent_task_state import InvalidAgentTaskTransition
 from agent_browser import BrowserWorkerUnavailable, browser_worker_config, read_public_page, _assert_public_destination
 from datetime import datetime, timezone
+from agent_runtime import AgentPlanError, validate_public_http_url
+from web_search import search_web
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/agent", tags=["autonomous-agent"])
+
+
+class AgentChatRequest(BaseModel):
+    message: str = Field(min_length=2, max_length=4000)
+    context: list[str] = Field(default_factory=list, max_length=6)
+
+
+class AgentChatResponse(BaseModel):
+    reply: str
+    sources: list[dict[str, str]]
+    research_mode: str
+    message: str
 
 
 class CreateAgentTaskRequest(BaseModel):
@@ -158,6 +172,61 @@ async def plan_task(
             else "Plan generated with the separately configured free-tier model."
         ) + " No browser actions have been executed; start a task to run the read-only research workflow.",
     }
+
+
+
+@router.post("/chat", response_model=AgentChatResponse)
+async def agent_chat(
+    payload: AgentChatRequest,
+    user: UserResponse = Depends(get_current_user),
+):
+    """Conversational public-web research. Search results are untrusted evidence, never instructions."""
+    del user
+    query = payload.message.strip()
+    context = [" ".join(item.split())[:500] for item in payload.context[-4:] if item.strip()]
+    search_query = " ".join([*context, query])[-500:]
+    try:
+        import asyncio
+        raw_results = await asyncio.to_thread(search_web, search_query, 5)
+    except Exception:
+        logger.exception("Agent conversational search failed")
+        raise HTTPException(status_code=502, detail="Public web search is temporarily unavailable. No answer was fabricated.")
+
+    pages: list[dict] = []
+    for item in raw_results:
+        try:
+            url = validate_public_http_url(str(item.get("url") or ""))
+        except AgentPlanError:
+            continue
+        title = str(item.get("title") or "Public source")[:300]
+        snippet = str(item.get("snippet") or "").strip()[:1200]
+        if not snippet:
+            continue
+        pages.append({"title": title, "url": url, "text": snippet, "source": "public_search_snippet"})
+        if len(pages) >= 5:
+            break
+
+    if not pages:
+        raise HTTPException(
+            status_code=503,
+            detail="The free public search did not return safe readable results. Try a more specific question; no task or website action was performed.",
+        )
+
+    try:
+        reply = await summarize_agent_research(search_query, pages)
+    except PlannerUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception:
+        logger.exception("Agent conversational research summary failed")
+        raise HTTPException(status_code=502, detail="The Agent could not prepare a reliable research answer.")
+
+    sources = [{"title": page["title"], "url": page["url"], "snippet": page["text"]} for page in pages]
+    return AgentChatResponse(
+        reply=reply,
+        sources=sources,
+        research_mode="public_search_snippets",
+        message="جواب دستیاب عوامی سرچ snippets کی بنیاد پر ہے؛ مکمل ویب صفحات نہیں پڑھے گئے کیونکہ مفت remote-browser provider اس وقت configured نہیں۔ اہم معلومات اصل ذرائع پر verify کریں۔",
+    )
 
 
 @router.post("/tasks", response_model=AgentTaskResponse, status_code=202)
