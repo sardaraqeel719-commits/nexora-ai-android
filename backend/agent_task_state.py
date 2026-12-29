@@ -18,7 +18,7 @@ ALLOWED_TRANSITIONS = {
 }
 ALLOWED_UPDATES = {
     "current_step", "steps_completed", "steps_total", "requires_approval",
-    "result", "error", "lease_owner", "lease_expires_at",
+    "result", "error",
 }
 
 
@@ -112,12 +112,14 @@ def claim_task_record(
     expiry = (now + timedelta(seconds=lease_seconds)).isoformat()
     status = current.get("status")
     if status in {"queued", "paused"}:
-        return transition_task_record(
+        updated = transition_task_record(
             current,
             "planning",
             updated_at=now.isoformat(),
-            updates={"lease_owner": worker_id, "lease_expires_at": expiry},
         )
+        updated["lease_owner"] = worker_id
+        updated["lease_expires_at"] = expiry
+        return updated
     if status not in {"planning", "running", "verifying"}:
         raise InvalidAgentTaskTransition("Task is not available for worker claiming.")
     raw_expiry = current.get("lease_expires_at")
