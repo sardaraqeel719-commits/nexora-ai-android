@@ -238,3 +238,45 @@ def cancel_agent_task(user_id: int, task_id: str) -> dict | None:
         return payload
 
     return _cancel(transaction)
+
+
+def reserve_agent_browser_session(
+    user_id: int,
+    usage_date: str,
+    usage_month: str,
+    daily_limit: int = 3,
+    monthly_limit: int = 100,
+) -> bool:
+    """Atomically reserve one conservative read-only browser session."""
+    client = get_firestore_client()
+    if client is None:
+        raise RuntimeError("Firestore is not enabled.")
+    global_ref = client.collection("agent_browser_quotas").document(usage_month)
+    daily_ref = (
+        client.collection("users")
+        .document(str(user_id))
+        .collection("agent_browser_usage")
+        .document(usage_date)
+    )
+    transaction = client.transaction()
+
+    @google_firestore.transactional
+    def _reserve(transaction):
+        global_snapshot = global_ref.get(transaction=transaction)
+        daily_snapshot = daily_ref.get(transaction=transaction)
+        monthly_used = int((global_snapshot.to_dict() or {}).get("sessions", 0))
+        daily_used = int((daily_snapshot.to_dict() or {}).get("sessions", 0))
+        if monthly_used >= monthly_limit or daily_used >= daily_limit:
+            return False
+        now = datetime.now(timezone.utc).isoformat()
+        transaction.set(global_ref, {
+            "sessions": monthly_used + 1,
+            "updated_at": now,
+        }, merge=True)
+        transaction.set(daily_ref, {
+            "sessions": daily_used + 1,
+            "updated_at": now,
+        }, merge=True)
+        return True
+
+    return _reserve(transaction)
