@@ -40,7 +40,7 @@ def browser_worker_config() -> tuple[str, str]:
         endpoint = (
             "wss://api.cloudflare.com/client/v4/accounts/"
             + account_id
-            + "/browser-rendering/devtools/browser?keep_alive=60000"
+            + "/browser-rendering/devtools/browser?keep_alive=5000"
         )
         return endpoint, token
 
