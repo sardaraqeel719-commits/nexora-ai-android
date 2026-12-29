@@ -61,6 +61,9 @@ def transition_task_record(
     updated = deepcopy(current)
     updated.update(changes)
     updated["status"] = new_status
+    if new_status in {"awaiting_approval", "paused", "completed", "failed", "cancelled"}:
+        updated.pop("lease_owner", None)
+        updated.pop("lease_expires_at", None)
     updated["updated_at"] = updated_at
     updated["version"] = int(current.get("version", 0)) + 1
 
@@ -91,3 +94,74 @@ def assert_task_lease(current: dict, worker_id: str, *, now: datetime | None = N
     current_time = now or datetime.now(timezone.utc)
     if expiry <= current_time:
         raise InvalidAgentTaskTransition("Agent task lease has expired.")
+
+
+
+def claim_task_record(
+    current: dict,
+    worker_id: str,
+    *,
+    now: datetime,
+    lease_seconds: int = 90,
+) -> dict:
+    """Claim a queued task or safely recover an expired worker lease."""
+    if not worker_id or len(worker_id) > 128:
+        raise InvalidAgentTaskTransition("A valid worker identifier is required.")
+    if lease_seconds < 15 or lease_seconds > 300:
+        raise InvalidAgentTaskTransition("Worker lease must be between 15 and 300 seconds.")
+    expiry = (now + __import__("datetime").timedelta(seconds=lease_seconds)).isoformat()
+    status = current.get("status")
+    if status in {"queued", "paused"}:
+        return transition_task_record(
+            current,
+            "planning",
+            updated_at=now.isoformat(),
+            updates={"lease_owner": worker_id, "lease_expires_at": expiry},
+        )
+    if status not in {"planning", "running", "verifying"}:
+        raise InvalidAgentTaskTransition("Task is not available for worker claiming.")
+    raw_expiry = current.get("lease_expires_at")
+    if not isinstance(raw_expiry, str) or not raw_expiry:
+        raise InvalidAgentTaskTransition("An active task without a lease cannot be reclaimed.")
+    try:
+        old_expiry = datetime.fromisoformat(raw_expiry.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise InvalidAgentTaskTransition("Existing worker lease expiry is invalid.") from exc
+    if old_expiry.tzinfo is None or old_expiry > now:
+        raise InvalidAgentTaskTransition("Task is already leased to an active worker.")
+    updated = deepcopy(current)
+    updated.update({
+        "lease_owner": worker_id,
+        "lease_expires_at": expiry,
+        "updated_at": now.isoformat(),
+        "version": int(current.get("version", 0)) + 1,
+    })
+    events = list(current.get("events") or [])
+    events.append({
+        "from": status,
+        "to": status,
+        "at": now.isoformat(),
+        "event": "expired_lease_reclaimed",
+    })
+    updated["events"] = events[-50:]
+    return updated
+
+
+def renew_task_lease_record(
+    current: dict,
+    worker_id: str,
+    *,
+    now: datetime,
+    lease_seconds: int = 90,
+) -> dict:
+    """Extend a worker's still-valid lease without changing task status."""
+    if lease_seconds < 15 or lease_seconds > 300:
+        raise InvalidAgentTaskTransition("Worker lease must be between 15 and 300 seconds.")
+    assert_task_lease(current, worker_id, now=now)
+    updated = deepcopy(current)
+    updated["lease_expires_at"] = (
+        now + __import__("datetime").timedelta(seconds=lease_seconds)
+    ).isoformat()
+    updated["updated_at"] = now.isoformat()
+    updated["version"] = int(current.get("version", 0)) + 1
+    return updated
