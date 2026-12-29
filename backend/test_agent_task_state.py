@@ -53,18 +53,20 @@ def test_protected_fields_cannot_be_overwritten():
         )
 
 
-def test_step_progress_is_bounded_and_lease_fields_are_allowed():
+def test_step_progress_is_bounded():
     updated = transition_task_record(
         task("running"), "verifying", updated_at="now",
-        updates={
-            "steps_completed": 2,
-            "steps_total": 3,
-            "lease_owner": "worker-a",
-            "lease_expires_at": "later",
-        },
+        updates={"steps_completed": 2, "steps_total": 3},
     )
     assert updated["steps_completed"] == 2
-    assert updated["lease_owner"] == "worker-a"
+
+
+def test_worker_lease_fields_cannot_be_changed_by_generic_transition():
+    with pytest.raises(InvalidAgentTaskTransition):
+        transition_task_record(
+            task("running"), "verifying", updated_at="now",
+            updates={"lease_owner": "attacker"},
+        )
 
 
 def test_step_progress_cannot_exceed_total():
