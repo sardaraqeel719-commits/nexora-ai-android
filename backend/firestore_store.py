@@ -225,6 +225,42 @@ def list_agent_tasks(user_id: int, limit: int = 20) -> list[dict]:
     return [snapshot.to_dict() for snapshot in snapshots]
 
 
+
+def set_agent_task_workflow_run(user_id: int, task_id: str, run_id: str) -> str | None:
+    """Attach the durable workflow run without overwriting a competing owner."""
+    reference = _agent_tasks_collection(user_id).document(task_id)
+    transaction = get_firestore_client().transaction()
+
+    @google_firestore.transactional
+    def _attach(transaction):
+        snapshot = reference.get(transaction=transaction)
+        if not snapshot.exists:
+            return None
+        payload = snapshot.to_dict() or {}
+        existing = payload.get("workflow_run_id")
+        if existing:
+            return existing
+        if payload.get("status") not in {"queued", "planning", "running", "verifying"}:
+            return None
+        payload["workflow_run_id"] = run_id
+        payload["updated_at"] = datetime.now(timezone.utc).isoformat()
+        payload["version"] = int(payload.get("version", 0)) + 1
+        events = list(payload.get("events") or [])
+        events.append({
+            "from": payload.get("status"),
+            "to": payload.get("status"),
+            "at": payload["updated_at"],
+            "event": "workflow_started",
+            "event_id": f"workflow-start:{run_id}",
+        })
+        payload["events"] = events[-50:]
+        transaction.set(reference, payload, merge=False)
+        return run_id
+
+    return _attach(transaction)
+
+
+
 def cancel_agent_task(user_id: int, task_id: str) -> dict | None:
     reference = _agent_tasks_collection(user_id).document(task_id)
     transaction = get_firestore_client().transaction()
