@@ -1,7 +1,7 @@
 import pytest
 from fastapi import HTTPException
 
-from admin import FeedbackRequest, ReportRequest, require_admin
+from admin import FeedbackRequest, ReportRequest, _send_fcm_batches, require_admin
 from pydantic import ValidationError
 from auth import UserResponse
 
@@ -30,3 +30,13 @@ def test_report_requires_nonempty_response():
     assert ReportRequest(response="Problematic answer").response == "Problematic answer"
     with pytest.raises(ValidationError):
         ReportRequest(response="")
+
+
+def test_fcm_send_reports_no_registered_devices_without_claiming_success():
+    result = _send_fcm_batches([], "Hello", "Test message", "admin_broadcast")
+    assert result == {
+        "status": "no_registered_devices",
+        "devices": 0,
+        "sent": 0,
+        "failed": 0,
+    }
