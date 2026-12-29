@@ -227,7 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
         SystemNavigator.pop();
       },
       child: Scaffold(
-      appBar: _selectedIndex == 1 ? null : AppBar(
+      appBar: _selectedIndex == 1 && _gptMode ? null : AppBar(
         backgroundColor: Colors.transparent,
         title: const Row(
           children: [
@@ -292,7 +292,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: _selectedIndex == 1 ? null : NavigationBar(
+      bottomNavigationBar: _selectedIndex == 1 && _gptMode ? null : NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() {
           _selectedIndex = index;
