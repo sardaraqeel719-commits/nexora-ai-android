@@ -1,0 +1,109 @@
+"""Authenticated API for durable NEXORA autonomous-agent task requests.
+
+Tasks remain queued until a separately deployed, isolated worker is available.
+This API never pretends to execute a task.
+"""
+import logging
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+import firestore_store
+from auth import UserResponse, get_current_user
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/v1/agent", tags=["autonomous-agent"])
+
+
+class CreateAgentTaskRequest(BaseModel):
+    goal: str = Field(min_length=8, max_length=4000)
+
+
+class AgentTaskResponse(BaseModel):
+    id: str
+    goal: str
+    status: Literal["queued", "planning", "awaiting_approval", "running", "verifying", "completed", "failed", "paused", "cancelled"]
+    current_step: str | None = None
+    steps_completed: int = 0
+    steps_total: int = 0
+    requires_approval: bool = False
+    result: str | None = None
+    error: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class AgentTaskListResponse(BaseModel):
+    tasks: list[AgentTaskResponse]
+    execution_available: bool = False
+    message: str
+
+
+def _require_durable_storage() -> None:
+    if not firestore_store.firestore_enabled():
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "agent_storage_unavailable",
+                "message": "Autonomous Agent task storage is not configured. No task was accepted.",
+            },
+        )
+
+
+@router.post("/tasks", response_model=AgentTaskResponse, status_code=202)
+async def create_task(
+    payload: CreateAgentTaskRequest,
+    user: UserResponse = Depends(get_current_user),
+):
+    _require_durable_storage()
+    try:
+        task = firestore_store.create_agent_task(user.id, payload.goal.strip())
+    except Exception:
+        logger.exception("Could not persist autonomous agent task")
+        raise HTTPException(
+            status_code=503,
+            detail="Agent task storage is temporarily unavailable. No task was accepted.",
+        )
+    return task
+
+
+@router.get("/tasks", response_model=AgentTaskListResponse)
+async def list_tasks(user: UserResponse = Depends(get_current_user)):
+    _require_durable_storage()
+    try:
+        tasks = firestore_store.list_agent_tasks(user.id)
+    except Exception:
+        logger.exception("Could not list autonomous agent tasks")
+        raise HTTPException(status_code=503, detail="Agent task storage is temporarily unavailable.")
+    return {
+        "tasks": tasks,
+        "execution_available": False,
+        "message": "Tasks are saved securely but are not yet executed; the isolated browser worker is the next milestone.",
+    }
+
+
+@router.get("/tasks/{task_id}", response_model=AgentTaskResponse)
+async def get_task(task_id: str, user: UserResponse = Depends(get_current_user)):
+    _require_durable_storage()
+    try:
+        task = firestore_store.get_agent_task(user.id, task_id)
+    except Exception:
+        logger.exception("Could not read autonomous agent task")
+        raise HTTPException(status_code=503, detail="Agent task storage is temporarily unavailable.")
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    return task
+
+
+@router.post("/tasks/{task_id}/cancel", response_model=AgentTaskResponse)
+async def cancel_task(task_id: str, user: UserResponse = Depends(get_current_user)):
+    _require_durable_storage()
+    try:
+        task = firestore_store.cancel_agent_task(user.id, task_id)
+    except Exception:
+        logger.exception("Could not cancel autonomous agent task")
+        raise HTTPException(status_code=503, detail="Agent task storage is temporarily unavailable.")
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    return task
