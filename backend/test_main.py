@@ -853,8 +853,10 @@ def test_study_mode_instructions_allow_detailed_academic_answers_and_visuals():
 
 def test_ordinary_chat_mode_instructions_keep_answers_concise_and_plain():
     instructions = main._mode_instructions("chat")
-    assert "usually 1-3 sentences" in instructions
-    assert "Do not create charts" in instructions
+    assert "1-3 concise sentences" in instructions
+    assert "STRICT VISUAL OUTPUT BAN" in instructions
+    assert "Never output charts, graphs, plots" in instructions
+    assert "ordinary readable sentences or short bullets only" in instructions
 
 
 def test_chat_request_defaults_to_ordinary_chat_and_accepts_study_mode():
