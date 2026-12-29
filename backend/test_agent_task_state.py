@@ -83,3 +83,28 @@ def test_event_history_is_bounded_to_last_50():
     )
     assert len(updated["events"]) == 50
     assert updated["events"][-1]["to"] == "verifying"
+
+
+
+def test_worker_lease_must_be_owned_and_unexpired():
+    from datetime import datetime, timezone
+    from agent_task_state import assert_task_lease
+
+    current = {
+        "lease_owner": "worker-a",
+        "lease_expires_at": "2026-12-29T02:00:00+00:00",
+    }
+    assert_task_lease(
+        current, "worker-a",
+        now=datetime(2026, 12, 29, 1, 0, tzinfo=timezone.utc),
+    )
+    with pytest.raises(InvalidAgentTaskTransition):
+        assert_task_lease(
+            current, "worker-b",
+            now=datetime(2026, 12, 29, 1, 0, tzinfo=timezone.utc),
+        )
+    with pytest.raises(InvalidAgentTaskTransition):
+        assert_task_lease(
+            current, "worker-a",
+            now=datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc),
+        )
