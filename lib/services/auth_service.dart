@@ -13,7 +13,9 @@ class AuthService {
     FlutterSecureStorage? storage,
     FirebaseAuth? firebaseAuth,
   })  : _client = client ?? http.Client(),
-        _storage = storage ?? const FlutterSecureStorage(),
+        _storage = storage ?? const FlutterSecureStorage(
+          aOptions: AndroidOptions(migrateWithBackup: true),
+        ),
         _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance {
     _messagingTokenSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(
       (token) => _registerDeviceTokenValue(token),

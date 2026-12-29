@@ -85,7 +85,7 @@ class _TextToVoiceScreenState extends State<TextToVoiceScreen> {
         throw Exception('The device did not create an audio file.');
       }
       final audioBytes = await File(generatedPath).readAsBytes();
-      final savedPath = await FilePicker.platform.saveFile(
+      final savedPath = await FilePicker.saveFile(
         dialogTitle: 'Save generated voice audio',
         fileName: 'nexora-voice.wav',
         type: FileType.custom,

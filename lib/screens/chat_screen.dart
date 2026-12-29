@@ -174,19 +174,17 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _pickDocumentFile() async {
     if (_isPickingDocument || _isSending || widget.previewOnly) return;
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: const ['pdf', 'docx'],
-        withData: true,
-        allowMultiple: false,
       );
-      if (result == null || result.files.isEmpty) return;
-      final file = result.files.single;
-      if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+      if (file == null) return;
+      final fileSize = await file.length();
+      if (fileSize <= 0 || fileSize > 10 * 1024 * 1024) {
         throw Exception('Document size must be between 1 byte and 10 MB.');
       }
-      final bytes = file.bytes;
-      if (bytes == null || bytes.isEmpty) {
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) {
         throw Exception('Could not read this document. Please choose it again.');
       }
       if (mounted) setState(() => _isPickingDocument = true);
@@ -230,19 +228,17 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _pickImageFile() async {
     if (_isPickingDocument || _isSending || widget.previewOnly) return;
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
-        withData: true,
-        allowMultiple: false,
       );
-      if (result == null || result.files.isEmpty) return;
-      final file = result.files.single;
-      if (file.size <= 0 || file.size > 4 * 1024 * 1024) {
+      if (file == null) return;
+      final fileSize = await file.length();
+      if (fileSize <= 0 || fileSize > 4 * 1024 * 1024) {
         throw Exception('Images must be between 1 byte and 4 MB.');
       }
-      final bytes = file.bytes;
-      if (bytes == null || bytes.isEmpty) {
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) {
         throw Exception('Could not read this image. Please choose it again.');
       }
       final extension = file.extension?.toLowerCase();

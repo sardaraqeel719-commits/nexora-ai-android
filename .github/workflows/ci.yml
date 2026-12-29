@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   backend:
@@ -50,7 +50,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.4"
           cache: true
       - name: Generate Android Gradle wrapper without overwriting app sources
         run: |
@@ -60,7 +60,7 @@ jobs:
           cp /tmp/nexora-wrapper/android/gradlew.bat android/gradlew.bat
           cp /tmp/nexora-wrapper/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
           cp /tmp/nexora-wrapper/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/gradle-wrapper.properties
-          sed -i 's#^distributionUrl=.*#distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14-bin.zip#' android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's#^distributionUrl=.*#distributionUrl=https\\://services.gradle.org/distributions/gradle-9.5.0-bin.zip#' android/gradle/wrapper/gradle-wrapper.properties
           chmod +x android/gradlew
           grep -q 'applicationId = "com.nexoraai.app"' android/app/build.gradle.kts
       - name: Cache Gradle dependencies
@@ -114,7 +114,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "APK build attempt $attempt of 3"
-            if flutter build apk --debug --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app --dart-define=POLLINATIONS_APP_KEY=${{ vars.POLLINATIONS_APP_KEY }}; then
+            if flutter build apk --debug --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app --dart-define=AGENT_API_BASE_URL=${{ github.event_name == 'pull_request' && 'https://nexora-ai-backend-git-feature-autonomous-agent-4fcbc4-nexoraai9.vercel.app' || 'https://nexora-ai-backend-zeta.vercel.app' }} --dart-define=POLLINATIONS_APP_KEY=${{ vars.POLLINATIONS_APP_KEY }}; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
