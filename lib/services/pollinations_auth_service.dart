@@ -16,7 +16,9 @@ class PollinationsAuthService {
   PollinationsAuthService({
     FlutterSecureStorage? storage,
     http.Client? client,
-  })  : _storage = storage ?? const FlutterSecureStorage(),
+  })  : _storage = storage ?? const FlutterSecureStorage(
+          aOptions: AndroidOptions(migrateWithBackup: true),
+        ),
         _client = client ?? http.Client();
 
   static const String appKey =

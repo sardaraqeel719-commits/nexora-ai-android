@@ -8,7 +8,9 @@ class ChatHistoryService {
   static const _guestStorageKey = 'nexora_chat_history_v1_guest';
   static const _tokenKey = 'nexora_access_token';
   static const String _baseUrl = String.fromEnvironment('API_BASE_URL');
-  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
+    aOptions: AndroidOptions(migrateWithBackup: true),
+  );
   static final http.Client _client = http.Client();
 
   static Future<String?> _token() => _secureStorage.read(key: _tokenKey);
