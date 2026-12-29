@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 import firestore_store
 from auth import UserResponse, get_current_user
+from agent_planner import PlannerUnavailable, create_agent_plan
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/agent", tags=["autonomous-agent"])
@@ -49,6 +50,38 @@ def _require_durable_storage() -> None:
                 "message": "Autonomous Agent task storage is not configured. No task was accepted.",
             },
         )
+
+
+@router.post("/plan")
+async def plan_task(
+    payload: CreateAgentTaskRequest,
+    user: UserResponse = Depends(get_current_user),
+):
+    del user  # Authentication is required even though planning does not persist a task.
+    try:
+        plan = await create_agent_plan(payload.goal.strip())
+    except PlannerUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception:
+        logger.exception("Agent planner provider failed")
+        raise HTTPException(status_code=502, detail="Agent planning failed. No actions were executed.")
+    return {
+        "goal": plan.goal,
+        "max_steps": plan.max_steps,
+        "actions": [
+            {
+                "kind": action.kind.value,
+                "description": action.description,
+                "url": action.url,
+                "selector": action.selector,
+                "value": action.value,
+                "requires_approval": action.requires_approval,
+            }
+            for action in plan.actions
+        ],
+        "execution_available": False,
+        "message": "Plan generated and policy-validated. No browser actions have been executed.",
+    }
 
 
 @router.post("/tasks", response_model=AgentTaskResponse, status_code=202)
