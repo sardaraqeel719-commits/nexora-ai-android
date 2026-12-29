@@ -19,6 +19,7 @@ class ImageGenerationScreen extends StatefulWidget {
 class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
   static const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+  static const MethodChannel _galleryChannel = MethodChannel('com.nexoraai.app/gallery');
   final _controller = TextEditingController();
   Uint8List? _imageBytes;
   String? _imageUrl;
@@ -121,6 +122,44 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
         _isLoading = false;
         _errorMessage = error.toString().replaceFirst('Exception: ', '');
       });
+    }
+  }
+
+  Future<void> _downloadImage() async {
+    final bytes = _imageBytes;
+    if (bytes == null) return;
+    final isJpeg = bytes.length >= 3 &&
+        bytes[0] == 0xFF &&
+        bytes[1] == 0xD8 &&
+        bytes[2] == 0xFF;
+    final extension = isJpeg ? 'jpg' : 'png';
+    final mimeType = isJpeg ? 'image/jpeg' : 'image/png';
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Downloading image to Gallery...')),
+    );
+    try {
+      await _galleryChannel.invokeMethod<String>('saveImage', {
+        'bytes': bytes,
+        'mimeType': mimeType,
+        'fileName': 'NEXORA_AI_${DateTime.now().millisecondsSinceEpoch}.$extension',
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Image saved to Gallery / Pictures/NEXORA AI.')),
+      );
+    } on PlatformException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message ?? 'Could not save the image to Gallery.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save the image to Gallery. Please try again.')),
+        );
+      }
     }
   }
 
@@ -273,6 +312,15 @@ class _ImageGenerationScreenState extends State<ImageGenerationScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _downloadImage,
+                icon: const Icon(Icons.download_rounded),
+                label: const Text('Download Image'),
+              ),
+            ),
+            const SizedBox(height: 8),
             if (_imageUrl != null)
               Row(
                 children: [

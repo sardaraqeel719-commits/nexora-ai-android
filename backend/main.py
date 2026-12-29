@@ -60,8 +60,8 @@ def _mode_instructions(mode: str) -> str:
             "For uploaded documents, consider every supplied section before answering and distinguish source content from your own explanation. "
         )
     return (
-        "ORDINARY CHAT MODE: Keep simple answers concise, usually 1-3 sentences, and expand only when asked. "
-        "Do not create charts, graphs, plots, Mermaid diagrams, ASCII diagrams, flowcharts, or visual data blocks; explain in readable plain text. "
+        "ORDINARY CHAT MODE: Keep answers short and direct, normally no more than 1-3 concise sentences. Do not add long introductions, repeated summaries, or unnecessary headings. Expand only when the user explicitly asks for detail, examples, or step-by-step instructions. "
+        "STRICT VISUAL OUTPUT BAN: Never output charts, graphs, plots, tables used as charts, Mermaid, PlantUML, Graphviz, ASCII diagrams, flowcharts, SVG, HTML visualizations, or fenced diagram/chart code. Explain all information using ordinary readable sentences or short bullets only. If the user asks for a chart in ordinary chat, explain the information in plain text instead. "
     )
 
 
@@ -456,7 +456,7 @@ async def chat(
     try:
         instructions = (
             "You are NEXZIN AI, a helpful, respectful, accurate, multilingual assistant. "
-            "IDENTITY AND CREATOR: You are NEXZIN AI, created and developed by Kinetics Digital Pvt. Ltd. If anyone asks who created, made, or developed you, answer clearly in the user's language: I was created by Kinetics Digital Pvt. Ltd. for NEXZIN AI. Do not claim to be created by OpenAI, Groq, or another provider; those may be technology providers, not the app creator. "
+            "IDENTITY AND CREATOR: You are NEXZIN AI, created and developed by KINETIX Digital. If anyone asks who created, made, or developed you, answer clearly in the user's language: I was created by KINETIX Digital for NEXZIN AI. Do not claim to be created by OpenAI, Groq, or another provider; those may be technology providers, not the app creator. "
             "IMPORTANT LANGUAGE RULE: Identify the language of the latest user message and reply in that language. "
             "If the user writes Urdu using Latin letters (Roman Urdu), treat it as Urdu and reply in natural Urdu script, not Indonesian, Malay, or Hindi. "
             "If the user writes in Urdu script, reply in Urdu script. If the user writes in English, reply in English. "
@@ -514,7 +514,7 @@ async def chat(
                 logger.exception("Automatic web search failed; continuing without web context")
 
         explicit_detail = payload.mode == "study" or _is_explicit_detail_request(latest_user_message)
-        response_token_limit = 4000 if explicit_detail else 900
+        response_token_limit = 4000 if explicit_detail else 520
         if groq_client:
             response = await groq_client.chat.completions.create(
                 model=active_model,
@@ -569,7 +569,7 @@ async def chat_stream(
     )
     instructions = (
         "You are NEXZIN AI, a helpful, respectful, accurate, multilingual assistant. "
-        "IDENTITY: NEXZIN AI is an AI assistant app being developed by Kinetics Digital Pvt. Ltd. If asked about this app or its developer, answer clearly in the user's language. Do not redirect unrelated questions to poetry. "
+        "IDENTITY: NEXZIN AI is an AI assistant app being developed by KINETIX Digital. If asked about this app or its developer, answer clearly in the user's language. Do not redirect unrelated questions to poetry. "
         "IMPORTANT LANGUAGE RULE: Identify the language of the latest user message and reply in that language. "
         "If the user writes Urdu using Latin letters (Roman Urdu), treat it as Urdu and reply in natural Urdu script, not Indonesian, Malay, or Hindi. "
         "If the user writes in Urdu script, reply in Urdu script. If the user writes in English, reply in English. "
@@ -627,7 +627,7 @@ async def chat_stream(
                     logger.warning("Automatic web search timed out or failed; continuing without web context", exc_info=True)
 
             explicit_detail = payload.mode == "study" or _is_explicit_detail_request(latest_user_message)
-            response_token_limit = 4000 if explicit_detail else 900
+            response_token_limit = 4000 if explicit_detail else 520
             stream = await client.chat.completions.create(
                 model=active_model,
                 messages=[{"role": "system", "content": stream_instructions}, *conversation],

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../services/chat_history_service.dart';
 import '../services/chat_service.dart';
+import 'text_to_voice_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -47,9 +49,12 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isLoading = true;
   String? _usageLabel;
   bool _searchingWeb = false;
-  bool _isPickingPdf = false;
-  String? _attachedPdfName;
-  String? _attachedPdfText;
+  bool _isPickingDocument = false;
+  Uint8List? _attachedImageBytes;
+  String? _attachedImageName;
+  String? _attachedImageMime;
+  String? _attachedDocumentName;
+  String? _attachedDocumentText;
   Timer? _streamUpdateTimer;
   String? _pendingStreamText;
   Completer<void>? _streamAbort;
@@ -166,36 +171,36 @@ class _ChatScreenState extends State<ChatScreen> {
     widget.onConversationChanged?.call(null);
   }
 
-  Future<void> _pickPdfFile() async {
-    if (_isPickingPdf || _isSending || widget.previewOnly) return;
+  Future<void> _pickDocumentFile() async {
+    if (_isPickingDocument || _isSending || widget.previewOnly) return;
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: const ['pdf'],
+        allowedExtensions: const ['pdf', 'docx'],
         withData: true,
         allowMultiple: false,
       );
       if (result == null || result.files.isEmpty) return;
       final file = result.files.single;
       if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
-        throw Exception('PDF size must be between 1 byte and 10 MB.');
+        throw Exception('Document size must be between 1 byte and 10 MB.');
       }
       final bytes = file.bytes;
       if (bytes == null || bytes.isEmpty) {
-        throw Exception('Could not read this PDF file. Please choose it again.');
+        throw Exception('Could not read this document. Please choose it again.');
       }
-      if (mounted) setState(() => _isPickingPdf = true);
-      final extracted = await _service.extractPdf(file.name, bytes);
+      if (mounted) setState(() => _isPickingDocument = true);
+      final extracted = await _service.extractDocument(file.name, bytes);
       final text = extracted['text']?.toString() ?? '';
       if (text.trim().isEmpty) {
         throw Exception(
-          'No selectable text was found. Scanned/image-only PDFs are not supported yet.',
+          'No selectable text was found. Scanned/image-only PDFs and image-only Word files are not supported yet.',
         );
       }
       if (!mounted) return;
       setState(() {
-        _attachedPdfName = file.name;
-        _attachedPdfText = text;
+        _attachedDocumentName = file.name;
+        _attachedDocumentText = text;
       });
       final pageCount = extracted['page_count'] ?? 0;
       final wasTruncated = extracted['truncated'] == true;
@@ -204,8 +209,8 @@ class _ChatScreenState extends State<ChatScreen> {
           duration: const Duration(seconds: 6),
           content: Text(
             wasTruncated
-                ? 'PDF ready: $pageCount pages. Only the first 40,000 extracted characters are available; later text was omitted. Use a smaller PDF for complete coverage.'
-                : 'PDF ready: $pageCount pages. Ask a question or send to summarize.',
+                ? 'Document ready. Only the first 40,000 extracted characters are available; later text was omitted. Use a smaller document for complete coverage.'
+                : (file.name.toLowerCase().endsWith('.pdf') ? 'PDF ready: $pageCount pages. Ask a question or send to summarize.' : 'Word document ready. Ask a question or send to summarize.'),
           ),
         ),
       );
@@ -218,16 +223,58 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _isPickingPdf = false);
+      if (mounted) setState(() => _isPickingDocument = false);
+    }
+  }
+
+  Future<void> _pickImageFile() async {
+    if (_isPickingDocument || _isSending || widget.previewOnly) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+        withData: true,
+        allowMultiple: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      if (file.size <= 0 || file.size > 4 * 1024 * 1024) {
+        throw Exception('Images must be between 1 byte and 4 MB.');
+      }
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception('Could not read this image. Please choose it again.');
+      }
+      final extension = file.extension?.toLowerCase();
+      final mime = (extension == 'jpg' || extension == 'jpeg')
+          ? 'image/jpeg'
+          : (extension == 'png' ? 'image/png' : 'image/webp');
+      if (mounted) {
+        setState(() {
+          _attachedImageBytes = bytes;
+          _attachedImageName = file.name;
+          _attachedImageMime = mime;
+          _attachedDocumentName = null;
+          _attachedDocumentText = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
     }
   }
 
   Future<void> _sendMessage() async {
     final typedPrompt = _controller.text.trim();
-    final prompt = typedPrompt.isEmpty && _attachedPdfText != null
-        ? 'Please read this PDF and provide a clear summary.'
-        : typedPrompt;
-    if (prompt.isEmpty || _isSending || _isLoading || _isPickingPdf) return;
+    final prompt = typedPrompt.isEmpty && _attachedDocumentText != null
+        ? 'Please read this attached document and provide a clear summary.'
+        : (typedPrompt.isEmpty && _attachedImageBytes != null
+            ? 'Describe this image and identify its important details.'
+            : typedPrompt);
+    if (prompt.isEmpty || _isSending || _isLoading || _isPickingDocument) return;
     if (widget.previewOnly) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -251,6 +298,26 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollToBottom();
     _streamAbort = Completer<void>();
     try {
+      final imageBytes = _attachedImageBytes;
+      if (imageBytes != null) {
+        final answer = await _service.understandImage(
+          bytes: imageBytes,
+          mimeType: _attachedImageMime ?? 'image/jpeg',
+          prompt: prompt,
+        );
+        if (!mounted) return;
+        setState(() {
+          _searchingWeb = false;
+          if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
+            _messages[_messages.length - 1] = _ChatMessage(text: answer, isUser: false);
+          }
+          _attachedImageBytes = null;
+          _attachedImageName = null;
+          _attachedImageMime = null;
+        });
+        await _saveMessages();
+        return;
+      }
       final history = _messages
           .where((message) => !message.isError && message.text.trim().isNotEmpty)
           .toList(growable: false);
@@ -263,12 +330,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 'content': message.text,
               })
           .toList(growable: true);
-      if (_attachedPdfText != null && requestMessages.isNotEmpty) {
+      if (_attachedDocumentText != null && requestMessages.isNotEmpty) {
         final lastUserIndex = requestMessages.lastIndexWhere(
           (message) => message['role'] == 'user',
         );
         if (lastUserIndex >= 0) {
-          final document = _attachedPdfText!;
+          final document = _attachedDocumentText!;
           const chunkSize = 6500;
           final chunks = <String>[];
           for (var offset = 0; offset < document.length; offset += chunkSize) {
@@ -281,7 +348,7 @@ class _ChatScreenState extends State<ChatScreen> {
           for (var i = 0; i < chunks.length; i++) {
             documentMessages.add({
               'role': 'user',
-              'content': 'Attached PDF: ${_attachedPdfName ?? 'document.pdf'} '
+              'content': 'Attached document: ${_attachedDocumentName ?? 'document'} '
                   '(part ${i + 1} of ${chunks.length}). '
                   'Read and retain this document section; do not answer until the final question.\n'
                   '${chunks[i]}',
@@ -289,7 +356,7 @@ class _ChatScreenState extends State<ChatScreen> {
           }
           documentMessages.add({
             'role': 'user',
-            'content': 'I have provided all ${chunks.length} parts of the attached PDF. '
+            'content': 'I have provided all ${chunks.length} parts of the attached document. '
                 'Consider the complete document and answer this question: $prompt',
           });
           requestMessages
@@ -511,7 +578,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     )
                   : ListView.builder(
                       controller: _scrollController,
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
                       itemCount: _messages.length + (_isSending && _messages.isNotEmpty && _messages.last.text.isEmpty ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (_isSending && _messages.isNotEmpty && _messages.last.text.isEmpty && index == _messages.length) {
@@ -529,9 +596,9 @@ class _ChatScreenState extends State<ChatScreen> {
                               ? Alignment.centerRight
                               : Alignment.centerLeft,
                           child: Container(
-                            constraints: const BoxConstraints(maxWidth: 330),
+                            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * (message.isUser ? 0.76 : 0.90)),
                             margin: const EdgeInsets.symmetric(vertical: 6),
-                            padding: const EdgeInsets.all(14),
+                            padding: EdgeInsets.all(message.isUser ? 12 : 14),
                             decoration: BoxDecoration(
                               color: message.isUser
                                   ? const Color(0xFF304B8D)
@@ -632,28 +699,44 @@ class _ChatScreenState extends State<ChatScreen> {
         SafeArea(
           top: false,
           child: Padding(
-            padding: widget.preserveToolLayout ? const EdgeInsets.fromLTRB(14, 4, 14, 8) : const EdgeInsets.fromLTRB(12, 2, 12, 4),
+            padding: widget.preserveToolLayout ? const EdgeInsets.fromLTRB(14, 4, 14, 8) : const EdgeInsets.fromLTRB(10, 2, 10, 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (!widget.preserveToolLayout && _attachedPdfName != null)
+                if (!widget.preserveToolLayout && _attachedDocumentName != null)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 6, left: 4),
                       child: InputChip(
-                        avatar: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                        avatar: Icon(_attachedDocumentName!.toLowerCase().endsWith('.docx') ? Icons.description_outlined : Icons.picture_as_pdf_rounded, size: 18),
                         label: Text(
-                          _attachedPdfName!,
+                          _attachedDocumentName!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                         onDeleted: _isSending
                             ? null
                             : () => setState(() {
-                                  _attachedPdfName = null;
-                                  _attachedPdfText = null;
+                                  _attachedDocumentName = null;
+                                  _attachedDocumentText = null;
                                 }),
+                      ),
+                    ),
+                  ),
+                if (!widget.preserveToolLayout && _attachedImageName != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6, left: 4),
+                      child: InputChip(
+                        avatar: const Icon(Icons.image_outlined, size: 18),
+                        label: Text(_attachedImageName!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        onDeleted: _isSending ? null : () => setState(() {
+                          _attachedImageBytes = null;
+                          _attachedImageName = null;
+                          _attachedImageMime = null;
+                        }),
                       ),
                     ),
                   ),
@@ -677,12 +760,38 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                           PopupMenuItem<String>(
                             value: 'file',
-                            onTap: _isPickingPdf ? null : _pickPdfFile,
+                            onTap: _isPickingDocument ? null : _pickDocumentFile,
                             child: Row(
                               children: [
                                 Icon(Icons.attach_file_rounded, size: 20),
                                 SizedBox(width: 10),
-                                Text(_isPickingPdf ? 'Reading PDF...' : 'File (PDF)'),
+                                Text(_isPickingDocument ? 'Reading document...' : 'File (PDF/DOCX)'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'image',
+                            onTap: _isPickingDocument ? null : _pickImageFile,
+                            child: Row(
+                              children: [
+                                Icon(Icons.image_outlined, size: 20),
+                                SizedBox(width: 10),
+                                Text('Image (JPG/PNG/WEBP)'),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'text_to_voice',
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const TextToVoiceScreen(),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.record_voice_over_outlined, size: 20),
+                                SizedBox(width: 10),
+                                Text('Text to Voice'),
                               ],
                             ),
                           ),

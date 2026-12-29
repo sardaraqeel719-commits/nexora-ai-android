@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import io
+
+from docx import Document
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from pypdf import PdfReader
@@ -79,6 +81,87 @@ async def extract_pdf(
     return PdfExtractResponse(
         filename=filename,
         page_count=pages,
+        extracted_characters=len(text),
+        truncated=truncated,
+        text=text,
+    )
+
+
+class WordExtractResponse(BaseModel):
+    filename: str
+    extracted_characters: int
+    truncated: bool
+    text: str
+
+
+def extract_word_text(data: bytes) -> tuple[str, bool]:
+    """Extract readable DOCX paragraphs and tables in memory with a strict output cap."""
+    if not data:
+        raise ValueError("The uploaded Word document is empty.")
+    try:
+        document = Document(io.BytesIO(data))
+        parts: list[str] = []
+        total = 0
+        truncated = False
+
+        def append_text(value: str) -> bool:
+            nonlocal total, truncated
+            value = value.strip()
+            if not value:
+                return True
+            remaining = MAX_EXTRACTED_CHARS - total
+            if remaining <= 0:
+                truncated = True
+                return False
+            piece = value[:remaining]
+            parts.append(piece)
+            total += len(piece)
+            if len(value) > remaining:
+                truncated = True
+                return False
+            return True
+
+        for paragraph in document.paragraphs:
+            if not append_text(paragraph.text):
+                break
+        if not truncated:
+            for table in document.tables:
+                for row in table.rows:
+                    if not append_text(" | ".join(cell.text for cell in row.cells)):
+                        break
+                if truncated:
+                    break
+        return "\n".join(parts), truncated
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("The file is not a valid, readable DOCX document.") from exc
+
+
+@router.post("/extract-word", response_model=WordExtractResponse)
+async def extract_word(
+    file: UploadFile = File(...),
+    user: UserResponse = Depends(get_current_user),
+):
+    del user
+    filename = (file.filename or "document.docx").strip()[:180]
+    allowed_types = (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/octet-stream",
+        "application/zip",
+    )
+    if not filename.lower().endswith(".docx") or file.content_type not in allowed_types:
+        raise HTTPException(status_code=415, detail="Please upload a .docx Word document.")
+    data = await file.read(MAX_PDF_BYTES + 1)
+    await file.close()
+    if len(data) > MAX_PDF_BYTES:
+        raise HTTPException(status_code=413, detail="Document size must not exceed 10 MB.")
+    try:
+        text, truncated = extract_word_text(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return WordExtractResponse(
+        filename=filename,
         extracted_characters=len(text),
         truncated=truncated,
         text=text,

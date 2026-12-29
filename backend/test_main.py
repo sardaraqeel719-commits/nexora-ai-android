@@ -32,6 +32,14 @@ def test_health_endpoint():
     assert response.json()["status"] == "ok"
 
 
+def test_deep_research_synthesis_prompt_does_not_trigger_duplicate_auto_search():
+    prompt = (
+        "Prepare a clear, structured research report about climate adaptation. "
+        "Use only supplied public sources and do not claim full-page verification."
+    )
+    assert main._should_auto_search(prompt, enabled=True) is False
+
+
 def test_web_search_requires_authentication():
     with TestClient(main.app) as client:
         response = client.post("/v1/search", json={"query": "latest science news"})
@@ -845,8 +853,10 @@ def test_study_mode_instructions_allow_detailed_academic_answers_and_visuals():
 
 def test_ordinary_chat_mode_instructions_keep_answers_concise_and_plain():
     instructions = main._mode_instructions("chat")
-    assert "usually 1-3 sentences" in instructions
-    assert "Do not create charts" in instructions
+    assert "1-3 concise sentences" in instructions
+    assert "STRICT VISUAL OUTPUT BAN" in instructions
+    assert "Never output charts, graphs, plots" in instructions
+    assert "ordinary readable sentences or short bullets only" in instructions
 
 
 def test_chat_request_defaults_to_ordinary_chat_and_accepts_study_mode():
@@ -857,3 +867,34 @@ def test_chat_request_defaults_to_ordinary_chat_and_accepts_study_mode():
     )
     assert ordinary.mode == "chat"
     assert study.mode == "study"
+
+
+
+def test_extract_word_text_reads_paragraphs_and_tables():
+    import io
+    from docx import Document
+    from document_tools import extract_word_text
+
+    document = Document()
+    document.add_paragraph("Quarterly report")
+    table = document.add_table(rows=1, cols=2)
+    table.rows[0].cells[0].text = "Revenue"
+    table.rows[0].cells[1].text = "120"
+    buffer = io.BytesIO()
+    document.save(buffer)
+
+    extracted, truncated = extract_word_text(buffer.getvalue())
+    assert "Quarterly report" in extracted
+    assert "Revenue | 120" in extracted
+    assert truncated is False
+
+
+def test_extract_word_text_rejects_invalid_docx():
+    from document_tools import extract_word_text
+
+    try:
+        extract_word_text(b"not a word document")
+    except ValueError as exc:
+        assert "valid, readable DOCX" in str(exc)
+    else:
+        raise AssertionError("Invalid DOCX data must be rejected")

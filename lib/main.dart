@@ -170,6 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _chatInstance = 0;
   bool _mathAssistantMode = false;
   bool _studyAssistantMode = false;
+  bool _gptMode = false;
   final TextEditingController _promptController = TextEditingController();
 
   @override
@@ -219,13 +220,14 @@ class _HomeScreenState extends State<HomeScreen> {
             _selectedIndex = 0;
             _mathAssistantMode = false;
             _studyAssistantMode = false;
+            _gptMode = false;
           });
           return;
         }
         SystemNavigator.pop();
       },
       child: Scaffold(
-      appBar: AppBar(
+      appBar: _selectedIndex == 1 && _gptMode ? null : AppBar(
         backgroundColor: Colors.transparent,
         title: const Row(
           children: [
@@ -280,10 +282,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: _selectedIndex == 1 && _gptMode ? null : NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() {
           _selectedIndex = index;
+          _gptMode = index == 1;
           if (index == 1) {
             _mathAssistantMode = false;
             _studyAssistantMode = false;

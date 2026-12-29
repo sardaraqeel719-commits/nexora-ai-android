@@ -74,7 +74,7 @@ class _DeepResearchScreenState extends State<DeepResearchScreen> {
       final result = await _service.sendMessages([
         {
           'role': 'user',
-          'content': 'Prepare a clear, structured deep research report about: $topic\n\n'
+          'content': 'Prepare a clear, structured research report about: $topic\n\n'
               'Use only supplied search excerpts that directly relate to the exact research topic. '
               'Ignore unrelated results, including poetry, poets, lyrics, biographies, or celebrity pages, '
               'unless the topic explicitly asks about them. Never turn a non-poetry topic into a poem. '

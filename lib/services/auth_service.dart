@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -13,13 +14,19 @@ class AuthService {
     FirebaseAuth? firebaseAuth,
   })  : _client = client ?? http.Client(),
         _storage = storage ?? const FlutterSecureStorage(),
-        _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance;
+        _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance {
+    _messagingTokenSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(
+      (token) => _registerDeviceTokenValue(token),
+      onError: (_) {},
+    );
+  }
 
   static const String _baseUrl = String.fromEnvironment('API_BASE_URL');
   static const String _tokenKey = 'nexora_access_token';
   final http.Client _client;
   final FlutterSecureStorage _storage;
   final FirebaseAuth _firebaseAuth;
+  StreamSubscription<String>? _messagingTokenSubscription;
 
   Future<Map<String, dynamic>> register(String email, String password, {String? displayName}) async {
     try {
@@ -151,20 +158,32 @@ class AuthService {
   Future<void> _registerDeviceToken() async {
     if (_baseUrl.isEmpty) return;
     try {
-      await FirebaseMessaging.instance.requestPermission();
+      final settings = await FirebaseMessaging.instance.requestPermission(
+        alert: true, badge: true, sound: true,
+      );
+      if (settings.authorizationStatus == AuthorizationStatus.denied) return;
       final deviceToken = await FirebaseMessaging.instance.getToken();
-      final accessToken = await _storage.read(key: _tokenKey);
-      if (deviceToken == null || accessToken == null || accessToken.isEmpty) return;
-      await _client.post(
-        Uri.parse('$_baseUrl/v1/devices/token'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $accessToken',
-        },
-        body: jsonEncode({'token': deviceToken}),
-      ).timeout(const Duration(seconds: 20));
+      if (deviceToken == null || deviceToken.isEmpty) return;
+      await _registerDeviceTokenValue(deviceToken);
     } catch (_) {
-      // Push notifications are optional; authentication must still succeed.
+      // Push notifications must never block sign-in; token refresh retries later.
+    }
+  }
+
+  Future<void> _registerDeviceTokenValue(String deviceToken) async {
+    if (_baseUrl.isEmpty || deviceToken.isEmpty) return;
+    final accessToken = await _storage.read(key: _tokenKey);
+    if (accessToken == null || accessToken.isEmpty) return;
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/v1/devices/token'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $accessToken',
+      },
+      body: jsonEncode({'token': deviceToken}),
+    ).timeout(const Duration(seconds: 20));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('Push notification device registration failed (' + response.statusCode.toString() + ').');
     }
   }
 
@@ -307,5 +326,8 @@ class AuthService {
     return data;
   }
 
-  void close() => _client.close();
+  void close() {
+    _messagingTokenSubscription?.cancel();
+    _client.close();
+  }
 }
