@@ -36,6 +36,7 @@ def test_agent_plan_preview_endpoint_is_registered_and_returns_proposal(monkeypa
                 description="Read a public source",
                 url="https://example.com",
             ),),
+            metadata={"planner_mode": "local_search"},
         )
 
     monkeypatch.setattr(agent_tasks, "create_agent_plan", fake_plan)
@@ -52,6 +53,8 @@ def test_agent_plan_preview_endpoint_is_registered_and_returns_proposal(monkeypa
     assert payload["goal"] == "Research public information and summarize it"
     assert payload["actions"][0]["kind"] == "read_page"
     assert payload["execution_available"] is False
+    assert payload["planner_mode"] == "local_search"
+    assert "free local public-search planner" in payload["message"]
     assert "No browser actions" in payload["message"]
 
 
