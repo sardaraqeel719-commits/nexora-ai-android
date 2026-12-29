@@ -69,7 +69,7 @@ def test_read_public_page_uses_search_snippet_when_browser_not_configured(monkey
         "reserve_agent_browser_session",
         lambda *args, **kwargs: True,
     )
-    result = asyncio.run(agent_workflows.read_public_page_step(
+    result = asyncio.run(agent_workflows._read_public_page_impl(
         1,
         "https://example.com/research",
         "Example research source",
