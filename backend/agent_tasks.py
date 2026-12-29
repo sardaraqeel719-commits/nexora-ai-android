@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 import firestore_store
 from auth import UserResponse, get_current_user
 from agent_planner import PlannerUnavailable, create_agent_plan
-from agent_browser import BrowserWorkerUnavailable, browser_worker_config, read_public_page
+from agent_browser import BrowserWorkerUnavailable, browser_worker_config, read_public_page, _assert_public_destination
 from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
@@ -66,6 +66,7 @@ async def read_browser_page(
     del user  # Authentication is required; the browser has no user login/session.
     try:
         browser_worker_config()
+        await _assert_public_destination(payload.url)
         now = datetime.now(timezone.utc)
         reserved = firestore_store.reserve_agent_browser_session(
             user.id,
@@ -84,8 +85,10 @@ async def read_browser_page(
         raise HTTPException(status_code=503, detail=str(exc))
     except HTTPException:
         raise
-    except Exception:
+    except Exception as exc:
         logger.exception("Safe public-page browser read failed")
+        if "Firestore" in str(exc) or "storage" in str(exc).lower():
+            raise HTTPException(status_code=503, detail="Browser quota storage is unavailable; no browser session was started.")
         raise HTTPException(status_code=400, detail="The page could not be safely read.")
     return {
         **result,
