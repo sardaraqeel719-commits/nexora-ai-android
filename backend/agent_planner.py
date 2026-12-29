@@ -89,7 +89,7 @@ def create_local_research_plan(goal: str) -> AgentPlan:
 
 
 def _is_urdu_request(goal: str) -> bool:
-    if re.search(r"[\\u0600-\\u06ff]", goal):
+    if re.search(r"[\u0600-\u06ff]", goal):
         return True
     words = set(re.findall(r"[a-z]+", goal.lower()))
     return bool(words & {"urdu", "roman", "samjhao", "batao", "btao", "maeeshat", "mein", "mai"})
@@ -134,12 +134,12 @@ def _local_extractive_summary(goal: str, pages: list[dict]) -> str:
         title = str(page.get("title") or page.get("url") or f"Source {index + 1}")[:200]
         text = str(page.get("text") or "")[:6000]
         sentences = [
-            re.sub(r"\\s+", " ", sentence).strip()
-            for sentence in re.split(r"(?<=[.!?])\\s+|\\n+", text)
+            re.sub(r"\s+", " ", sentence).strip()
+            for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
             if len(sentence.strip()) >= 35
         ]
         if not sentences and text.strip():
-            sentences = [re.sub(r"\\s+", " ", text.strip())[:500]]
+            sentences = [re.sub(r"\s+", " ", text.strip())[:500]]
         if not sentences:
             continue
         ranked = []
@@ -174,7 +174,7 @@ def _local_extractive_summary(goal: str, pages: list[dict]) -> str:
             "This report extracts source sentences rather than generating an AI interpretation. Verify important claims against the linked original sources."
         ),
     ])
-    return "\\n\\n".join(sections)[:12000]
+    return "\n\n".join(sections)[:12000]
 
 
 async def create_agent_plan(goal: str) -> AgentPlan:
