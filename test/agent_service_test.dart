@@ -86,7 +86,7 @@ void main() {
       expect(request.method, 'POST');
       expect(request.url.path, '/v1/agent/chat');
       expect(request.headers['Authorization'], 'Bearer test-token');
-      expect(jsonDecode(request.body), {'message': 'Research solar energy'});
+      expect(jsonDecode(request.body), {'message': 'Research solar energy', 'context': []});
       return http.Response(jsonEncode({
         'reply': 'Solar energy summary.',
         'sources': [
