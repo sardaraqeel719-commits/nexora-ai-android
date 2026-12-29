@@ -54,7 +54,7 @@ def _planner_client() -> tuple[AsyncOpenAI, str]:
     )
 
 
-def _create_local_research_plan(goal: str) -> AgentPlan:
+def create_local_research_plan(goal: str) -> AgentPlan:
     """Build a bounded public-research plan using the existing keyless search service."""
     results = search_web(goal, max_results=3)
     actions = []
