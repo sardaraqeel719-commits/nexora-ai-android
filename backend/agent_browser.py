@@ -94,6 +94,29 @@ async def _assert_public_destination(url: str) -> None:
             raise AgentPlanError("Private or non-public network destinations are blocked.")
 
 
+async def _guard_browser_request(route) -> None:
+    """Allow only safe GET responses and reject redirects to prevent SSRF hops."""
+    request = route.request
+    try:
+        if request.method.upper() != "GET":
+            await route.abort()
+            return
+        await _assert_public_destination(request.url)
+        if request.resource_type in {"image", "media", "font"}:
+            await route.abort()
+            return
+        # Playwright's normal continue_ follows redirects without invoking this
+        # handler again. Fetch one hop only and reject every redirect so a public
+        # URL cannot bounce the remote browser to a private host.
+        response = await route.fetch(max_redirects=0, timeout=15000)
+        if 300 <= response.status < 400:
+            await route.abort()
+            return
+        await route.fulfill(response=response)
+    except Exception:
+        await route.abort()
+
+
 async def read_public_page(url: str) -> dict:
     """Open one public page in a remote isolated browser and return bounded text."""
     await _assert_public_destination(url)
@@ -126,28 +149,7 @@ async def read_public_page(url: str) -> dict:
             page = await context.new_page()
             await page.set_viewport_size({"width": 1280, "height": 800})
 
-            async def guard_request(route):
-                request = route.request
-                try:
-                    if request.method.upper() != "GET":
-                        await route.abort()
-                        return
-                    await _assert_public_destination(request.url)
-                    if request.resource_type in {"image", "media", "font"}:
-                        await route.abort()
-                        return
-                    # Playwright's normal continue_ follows redirects without invoking
-                    # this handler again. Fetch one hop only and reject every redirect
-                    # so a public URL cannot bounce the remote browser to a private host.
-                    response = await route.fetch(max_redirects=0, timeout=15000)
-                    if 300 <= response.status < 400:
-                        await route.abort()
-                        return
-                    await route.fulfill(response=response)
-                except Exception:
-                    await route.abort()
-
-            await page.route("**/*", guard_request)
+            await page.route("**/*", _guard_browser_request)
             response = await page.goto(
                 url,
                 wait_until="domcontentloaded",
