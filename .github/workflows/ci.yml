@@ -114,7 +114,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "APK build attempt $attempt of 3"
-            if flutter build apk --debug --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app --dart-define=POLLINATIONS_APP_KEY=${{ vars.POLLINATIONS_APP_KEY }}; then
+            if flutter build apk --debug --dart-define=API_BASE_URL=https://nexora-ai-backend-zeta.vercel.app --dart-define=AGENT_API_BASE_URL=${{ github.event_name == 'pull_request' && 'https://nexora-ai-backend-git-feature-autonomous-agent-4fcbc4-nexoraai9.vercel.app' || 'https://nexora-ai-backend-zeta.vercel.app' }} --dart-define=POLLINATIONS_APP_KEY=${{ vars.POLLINATIONS_APP_KEY }}; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
