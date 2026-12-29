@@ -434,12 +434,14 @@ def reserve_agent_browser_session(
     daily_limit: int = 3,
     monthly_limit: int = 100,
     reservation_id: str | None = None,
+    account_daily_limit: int = 8,
 ) -> bool:
     """Atomically reserve one conservative read-only browser session."""
     client = get_firestore_client()
     if client is None:
         raise RuntimeError("Firestore is not enabled.")
     global_ref = client.collection("agent_browser_quotas").document(usage_month)
+    account_daily_ref = global_ref.collection("daily_usage").document(usage_date)
     reservation_ref = (
         client.collection("agent_browser_reservations").document(reservation_id)
         if reservation_id else None
@@ -461,13 +463,23 @@ def reserve_agent_browser_session(
                 return existing.get("user_id") == user_id
         global_snapshot = global_ref.get(transaction=transaction)
         daily_snapshot = daily_ref.get(transaction=transaction)
+        account_daily_snapshot = account_daily_ref.get(transaction=transaction)
         monthly_used = int((global_snapshot.to_dict() or {}).get("sessions", 0))
         daily_used = int((daily_snapshot.to_dict() or {}).get("sessions", 0))
-        if monthly_used >= monthly_limit or daily_used >= daily_limit:
+        account_daily_used = int((account_daily_snapshot.to_dict() or {}).get("sessions", 0))
+        if (
+            monthly_used >= monthly_limit
+            or daily_used >= daily_limit
+            or account_daily_used >= account_daily_limit
+        ):
             return False
         now = datetime.now(timezone.utc).isoformat()
         transaction.set(global_ref, {
             "sessions": monthly_used + 1,
+            "updated_at": now,
+        }, merge=True)
+        transaction.set(account_daily_ref, {
+            "sessions": account_daily_used + 1,
             "updated_at": now,
         }, merge=True)
         transaction.set(daily_ref, {
