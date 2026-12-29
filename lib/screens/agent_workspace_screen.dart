@@ -180,7 +180,7 @@ class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
           ],
           if (task.stepsTotal > 0) ...[
             const SizedBox(height: 8),
-            LinearProgressIndicator(value: (task.stepsCompleted / task.stepsTotal).clamp(0.0, 1.0)),
+            LinearProgressIndicator(value: (task.stepsCompleted / task.stepsTotal).clamp(0.0, 1.0).toDouble()),
             const SizedBox(height: 4),
             Text('${task.stepsCompleted} / ${task.stepsTotal} steps', style: const TextStyle(color: Colors.white60, fontSize: 11)),
           ],
