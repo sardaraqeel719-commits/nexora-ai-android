@@ -370,3 +370,23 @@ def test_start_agent_task_reuses_existing_workflow_run(monkeypatch, tmp_path):
         response = client.post("/v1/agent/tasks/task-start/start", headers=headers)
     assert response.status_code == 202
     assert response.json()["workflow_run_id"] == "wrun_existing"
+
+
+
+def test_roman_urdu_economy_request_expands_to_focused_search():
+    query = agent_tasks._agent_search_query("PAKISTAN ki economy per Urdu Mai smjhao")
+    assert "Pakistan economy" in query
+    assert "GDP" in query
+    assert "voice changer" not in query
+
+
+def test_pakistan_economy_search_filters_unrelated_results():
+    query = agent_tasks._agent_search_query("PAKISTAN ki economy per Urdu Mai smjhao")
+    assert agent_tasks._agent_result_relevant(query, {
+        "title": "Pakistan Economic Survey",
+        "snippet": "GDP growth, inflation, exports and fiscal deficit.",
+    })
+    assert not agent_tasks._agent_result_relevant(query, {
+        "title": "6 Voice Changers for Free Fire",
+        "snippet": "Change your voice while playing games.",
+    })
