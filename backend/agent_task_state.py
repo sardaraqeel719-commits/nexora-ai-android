@@ -158,9 +158,12 @@ def renew_task_lease_record(
     if lease_seconds < 15 or lease_seconds > 300:
         raise InvalidAgentTaskTransition("Worker lease must be between 15 and 300 seconds.")
     assert_task_lease(current, worker_id, now=now)
+    old_expiry = datetime.fromisoformat(
+        current["lease_expires_at"].replace("Z", "+00:00")
+    )
     updated = deepcopy(current)
     updated["lease_expires_at"] = (
-        now + __import__("datetime").timedelta(seconds=lease_seconds)
+        max(old_expiry, now) + timedelta(seconds=lease_seconds)
     ).isoformat()
     updated["updated_at"] = now.isoformat()
     updated["version"] = int(current.get("version", 0)) + 1
