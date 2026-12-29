@@ -108,3 +108,58 @@ def test_worker_lease_must_be_owned_and_unexpired():
             current, "worker-a",
             now=datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc),
         )
+
+
+
+def test_expired_worker_lease_can_be_reclaimed_but_active_lease_cannot():
+    from datetime import datetime, timezone
+    from agent_task_state import claim_task_record
+
+    current = task("running")
+    current.update({
+        "lease_owner": "worker-old",
+        "lease_expires_at": "2026-12-29T01:00:00+00:00",
+    })
+    now = datetime(2026, 12, 29, 2, 0, tzinfo=timezone.utc)
+    recovered = claim_task_record(current, "worker-new", now=now)
+    assert recovered["lease_owner"] == "worker-new"
+    assert recovered["status"] == "running"
+    assert recovered["events"][-1]["event"] == "expired_lease_reclaimed"
+
+    current["lease_expires_at"] = "2026-12-29T03:00:00+00:00"
+    with pytest.raises(InvalidAgentTaskTransition):
+        claim_task_record(current, "worker-new", now=now)
+
+
+def test_worker_can_renew_lease_only_while_it_owns_it():
+    from datetime import datetime, timezone
+    from agent_task_state import renew_task_lease_record
+
+    current = task("running")
+    current.update({
+        "lease_owner": "worker-a",
+        "lease_expires_at": "2026-12-29T02:00:00+00:00",
+    })
+    now = datetime(2026, 12, 29, 1, 0, tzinfo=timezone.utc)
+    renewed = renew_task_lease_record(current, "worker-a", now=now)
+    assert renewed["lease_expires_at"] > current["lease_expires_at"]
+    with pytest.raises(InvalidAgentTaskTransition):
+        renew_task_lease_record(current, "worker-b", now=now)
+
+
+def test_terminal_transition_releases_worker_lease():
+    current = task("running")
+    current.update({
+        "lease_owner": "worker-a",
+        "lease_expires_at": "2026-12-29T02:00:00+00:00",
+    })
+    completed = transition_task_record(
+        current, "verifying", updated_at="now"
+    )
+    # Verification may continue under the same lease.
+    assert completed["lease_owner"] == "worker-a"
+    completed = transition_task_record(
+        completed, "completed", updated_at="later"
+    )
+    assert "lease_owner" not in completed
+    assert "lease_expires_at" not in completed
