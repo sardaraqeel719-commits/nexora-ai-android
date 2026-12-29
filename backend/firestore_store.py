@@ -33,7 +33,11 @@ def get_firebase_app():
 def get_firestore_client():
     if not firestore_enabled():
         return None
-    return firestore.client(app=get_firebase_app())
+    app = get_firebase_app()
+    return google_firestore.Client(
+        project=app.project_id,
+        credentials=app.credential.get_credential(),
+    )
 
 
 def verify_firebase_id_token(id_token: str) -> dict:
@@ -132,7 +136,7 @@ def release_daily_usage(user_id: int, usage_date: str) -> None:
     reference = _user_document(user_id).collection("daily_usage").document(usage_date)
     transaction = get_firestore_client().transaction()
 
-    @firestore.transactional
+    @google_firestore.transactional
     def _release(transaction):
         snapshot = reference.get(transaction=transaction)
         if not snapshot.exists:
@@ -207,7 +211,7 @@ def get_agent_task(user_id: int, task_id: str) -> dict | None:
 def list_agent_tasks(user_id: int, limit: int = 20) -> list[dict]:
     snapshots = (
         _agent_tasks_collection(user_id)
-        .order_by("created_at", direction=firestore.Query.DESCENDING)
+        .order_by("created_at", direction=google_firestore.Query.DESCENDING)
         .limit(limit)
         .stream()
     )
