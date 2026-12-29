@@ -60,8 +60,8 @@ def _mode_instructions(mode: str) -> str:
             "For uploaded documents, consider every supplied section before answering and distinguish source content from your own explanation. "
         )
     return (
-        "ORDINARY CHAT MODE: Keep simple answers concise, usually 1-3 sentences, and expand only when asked. "
-        "Do not create charts, graphs, plots, Mermaid diagrams, ASCII diagrams, flowcharts, or visual data blocks; explain in readable plain text. "
+        "ORDINARY CHAT MODE: Keep answers short and direct, normally no more than 1-3 concise sentences. Do not add long introductions, repeated summaries, or unnecessary headings. Expand only when the user explicitly asks for detail, examples, or step-by-step instructions. "
+        "STRICT VISUAL OUTPUT BAN: Never output charts, graphs, plots, tables used as charts, Mermaid, PlantUML, Graphviz, ASCII diagrams, flowcharts, SVG, HTML visualizations, or fenced diagram/chart code. Explain all information using ordinary readable sentences or short bullets only. If the user asks for a chart in ordinary chat, explain the information in plain text instead. "
     )
 
 
@@ -514,7 +514,7 @@ async def chat(
                 logger.exception("Automatic web search failed; continuing without web context")
 
         explicit_detail = payload.mode == "study" or _is_explicit_detail_request(latest_user_message)
-        response_token_limit = 4000 if explicit_detail else 900
+        response_token_limit = 4000 if explicit_detail else 520
         if groq_client:
             response = await groq_client.chat.completions.create(
                 model=active_model,
@@ -627,7 +627,7 @@ async def chat_stream(
                     logger.warning("Automatic web search timed out or failed; continuing without web context", exc_info=True)
 
             explicit_detail = payload.mode == "study" or _is_explicit_detail_request(latest_user_message)
-            response_token_limit = 4000 if explicit_detail else 900
+            response_token_limit = 4000 if explicit_detail else 520
             stream = await client.chat.completions.create(
                 model=active_model,
                 messages=[{"role": "system", "content": stream_instructions}, *conversation],
