@@ -25,6 +25,56 @@ def test_agent_task_requires_authentication():
         assert client.post("/v1/agent/tasks", json={"goal": "Research public websites"}).status_code == 401
 
 
+def test_agent_chat_searches_public_sources_and_returns_cited_results(monkeypatch, tmp_path):
+    headers = _auth_headers(monkeypatch, tmp_path)
+    monkeypatch.setattr(agent_tasks, "search_web", lambda query, limit: [
+        {"title": "Solar energy facts", "url": "https://example.com/solar", "snippet": "Solar energy converts sunlight into electricity through photovoltaic cells."},
+        {"title": "Renewable energy report", "url": "https://example.org/report", "snippet": "Renewable energy sources include solar and wind power."},
+    ])
+
+    async def summarize(goal, pages):
+        assert goal == "پاکستان میں سولر انرجی"
+        assert len(pages) == 2
+        assert pages[0]["source"] == "public_search_snippet"
+        return "## Findings\nSolar energy converts sunlight into electricity. [S1]"
+
+    monkeypatch.setattr(agent_tasks, "summarize_agent_research", summarize)
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/agent/chat",
+            json={"message": "پاکستان میں سولر انرجی"},
+            headers=headers,
+        )
+    assert response.status_code == 200
+    payload = response.json()
+    assert "Solar energy" in payload["reply"]
+    assert len(payload["sources"]) == 2
+    assert payload["sources"][0]["url"] == "https://example.com/solar"
+    assert payload["research_mode"] == "public_search_snippets"
+    assert "مکمل ویب صفحات نہیں پڑھے گئے" in payload["message"]
+
+
+def test_agent_chat_requires_authentication():
+    with TestClient(main.app) as client:
+        response = client.post("/v1/agent/chat", json={"message": "Search public information"})
+    assert response.status_code == 401
+
+
+def test_agent_chat_returns_clear_error_when_search_has_no_safe_results(monkeypatch, tmp_path):
+    headers = _auth_headers(monkeypatch, tmp_path)
+    monkeypatch.setattr(agent_tasks, "search_web", lambda query, limit: [
+        {"title": "Unsafe result", "url": "http://127.0.0.1/admin", "snippet": "unsafe"},
+    ])
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/agent/chat",
+            json={"message": "Find public information about this topic"},
+            headers=headers,
+        )
+    assert response.status_code == 503
+    assert "safe readable results" in response.json()["detail"]
+
+
 def test_agent_plan_preview_endpoint_is_registered_and_returns_proposal(monkeypatch, tmp_path):
     from agent_runtime import ActionKind, AgentAction, AgentPlan
 
