@@ -242,7 +242,7 @@ async def agent_chat(
         )
 
     try:
-        reply = await summarize_agent_research(search_query, pages)
+        reply = await summarize_agent_research(query, pages)
     except PlannerUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except Exception:
