@@ -33,7 +33,7 @@ The existing FastAPI app is hosted on Vercel. Do not run full Chromium inside a 
 ## Delivery milestones
 1. Safety contracts: typed plans, URL validation, approval policy, unit tests. Initial foundation in this branch.
 2. Model adapter and planner: structured plans, provider capability checks, no-provider/quota fallback.
-3. Durable task API: per-user jobs, status, cancellation, quota accounting.
+3. Durable task API: per-user jobs, status, cancellation, quota accounting. Initial authenticated Firestore-backed request/status/cancel endpoints are now added; task execution is not yet enabled.
 4. Browser worker: isolated browser execution and real-world verification.
 5. Android Agent workspace: submit tasks, follow progress, approve sensitive actions, inspect artifacts.
 6. Expanded tools: research, files, code workspace, documents, integrations.
