@@ -47,6 +47,7 @@ def validate_read_only_plan(plan: dict) -> list[dict]:
             "kind": action["kind"],
             "description": str(action.get("description", ""))[:300],
             "url": url,
+            "snippet": str(action.get("snippet") or "")[:1200],
         })
     return safe
 
@@ -140,10 +141,26 @@ async def update_task_progress_step(
 
 
 @wf.step(max_retries=0, cancellable=True)
-async def read_public_page_step(user_id: int, url: str) -> dict:
+async def read_public_page_step(
+    user_id: int,
+    url: str,
+    title: str = "",
+    snippet: str = "",
+) -> dict:
     try:
-        browser_worker_config()
-        await _assert_public_destination(url)
+        use_browser = True
+        try:
+            browser_worker_config()
+        except BrowserWorkerUnavailable:
+            use_browser = False
+            if not snippet.strip():
+                raise
+
+        if use_browser:
+            await _assert_public_destination(url)
+        else:
+            validate_public_http_url(url)
+
         now = datetime.now(timezone.utc)
         reservation_id = workflow.get_step_metadata().step_id
         reserved = firestore_store.reserve_agent_browser_session(
@@ -157,8 +174,16 @@ async def read_public_page_step(user_id: int, url: str) -> dict:
         )
         if not reserved:
             raise workflow.FatalError(
-                "The free browser allowance is exhausted (3 sessions/day per user or 100/month total)."
+                "The free research allowance is exhausted (3 pages/day per user or 100/month total)."
             )
+        if not use_browser:
+            return {
+                "title": (title or "Public search result")[:300],
+                "url": url,
+                "text": snippet[:1200],
+                "truncated": False,
+                "source": "public_search_snippet",
+            }
         return await read_public_page(url)
     except BrowserWorkerUnavailable as exc:
         raise workflow.FatalError(str(exc)) from exc
@@ -232,7 +257,12 @@ async def execute_agent_task(*, user_id: int, task_id: str) -> dict:
             if status != "running":
                 raise workflow.FatalError("Agent task is no longer running.")
             await renew_task_lease_step(user_id, task_id, worker_id)
-            page = await read_public_page_step(user_id, action["url"])
+            page = await read_public_page_step(
+                user_id,
+                action["url"],
+                action.get("description", ""),
+                action.get("snippet", ""),
+            )
             pages.append(page)
             await update_task_progress_step(
                 user_id,
