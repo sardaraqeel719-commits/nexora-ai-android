@@ -32,8 +32,11 @@ def transition_task_record(
     *,
     updated_at: str,
     updates: dict | None = None,
+    event_id: str | None = None,
 ) -> dict:
     """Return a new task record after validating status and mutable fields."""
+    if event_id and any(event.get("event_id") == event_id for event in current.get("events", [])):
+        return deepcopy(current)
     old_status = current.get("status")
     if old_status not in ALLOWED_TRANSITIONS:
         raise InvalidAgentTaskTransition("Current task status is invalid.")
@@ -68,11 +71,10 @@ def transition_task_record(
     updated["version"] = int(current.get("version", 0)) + 1
 
     events = list(current.get("events") or [])
-    events.append({
-        "from": old_status,
-        "to": new_status,
-        "at": updated_at,
-    })
+    event = {"from": old_status, "to": new_status, "at": updated_at}
+    if event_id:
+        event["event_id"] = event_id
+    events.append(event)
     updated["events"] = events[-50:]
     return updated
 
@@ -103,8 +105,11 @@ def claim_task_record(
     *,
     now: datetime,
     lease_seconds: int = 90,
+    event_id: str | None = None,
 ) -> dict:
     """Claim a queued task or safely recover an expired worker lease."""
+    if event_id and any(event.get("event_id") == event_id for event in current.get("events", [])):
+        return deepcopy(current)
     if not worker_id or len(worker_id) > 128:
         raise InvalidAgentTaskTransition("A valid worker identifier is required.")
     if lease_seconds < 15 or lease_seconds > 300:
@@ -116,9 +121,11 @@ def claim_task_record(
             current,
             "planning",
             updated_at=now.isoformat(),
+            event_id=event_id,
         )
         updated["lease_owner"] = worker_id
         updated["lease_expires_at"] = expiry
+        updated["workflow_run_id"] = worker_id
         return updated
     if status not in {"planning", "running", "verifying"}:
         raise InvalidAgentTaskTransition("Task is not available for worker claiming.")
@@ -137,14 +144,18 @@ def claim_task_record(
         "lease_expires_at": expiry,
         "updated_at": now.isoformat(),
         "version": int(current.get("version", 0)) + 1,
+        "workflow_run_id": worker_id,
     })
     events = list(current.get("events") or [])
-    events.append({
+    event = {
         "from": status,
         "to": status,
         "at": now.isoformat(),
         "event": "expired_lease_reclaimed",
-    })
+    }
+    if event_id:
+        event["event_id"] = event_id
+    events.append(event)
     updated["events"] = events[-50:]
     return updated
 
@@ -155,8 +166,11 @@ def renew_task_lease_record(
     *,
     now: datetime,
     lease_seconds: int = 90,
+    event_id: str | None = None,
 ) -> dict:
     """Extend a worker's still-valid lease without changing task status."""
+    if event_id and any(event.get("event_id") == event_id for event in current.get("events", [])):
+        return deepcopy(current)
     if lease_seconds < 15 or lease_seconds > 300:
         raise InvalidAgentTaskTransition("Worker lease must be between 15 and 300 seconds.")
     assert_task_lease(current, worker_id, now=now)
@@ -169,4 +183,57 @@ def renew_task_lease_record(
     ).isoformat()
     updated["updated_at"] = now.isoformat()
     updated["version"] = int(current.get("version", 0)) + 1
+    events = list(current.get("events") or [])
+    event = {
+        "from": current.get("status"),
+        "to": current.get("status"),
+        "at": now.isoformat(),
+        "event": "lease_renewed",
+    }
+    if event_id:
+        event["event_id"] = event_id
+    events.append(event)
+    updated["events"] = events[-50:]
+    return updated
+
+
+
+def update_task_record(
+    current: dict,
+    updates: dict,
+    *,
+    updated_at: str,
+    event_id: str | None = None,
+) -> dict:
+    """Idempotently update progress/result fields without changing task status."""
+    if event_id and any(event.get("event_id") == event_id for event in current.get("events", [])):
+        return deepcopy(current)
+    unknown = set(updates) - ALLOWED_UPDATES
+    if unknown:
+        raise InvalidAgentTaskTransition(
+            "Attempted to modify protected task fields: " + ", ".join(sorted(unknown))
+        )
+    if "steps_completed" in updates and int(updates["steps_completed"]) < 0:
+        raise InvalidAgentTaskTransition("steps_completed cannot be negative.")
+    if "steps_total" in updates and int(updates["steps_total"]) < 0:
+        raise InvalidAgentTaskTransition("steps_total cannot be negative.")
+    total = int(updates.get("steps_total", current.get("steps_total", 0)))
+    completed = int(updates.get("steps_completed", current.get("steps_completed", 0)))
+    if completed > total:
+        raise InvalidAgentTaskTransition("Completed steps cannot exceed total steps.")
+    updated = deepcopy(current)
+    updated.update(updates)
+    updated["updated_at"] = updated_at
+    updated["version"] = int(current.get("version", 0)) + 1
+    events = list(current.get("events") or [])
+    event = {
+        "from": current.get("status"),
+        "to": current.get("status"),
+        "at": updated_at,
+        "event": "progress_updated",
+    }
+    if event_id:
+        event["event_id"] = event_id
+    events.append(event)
+    updated["events"] = events[-50:]
     return updated
