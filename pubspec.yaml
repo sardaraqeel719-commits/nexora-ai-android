@@ -17,7 +17,7 @@ dependencies:
   google_sign_in: ^6.2.2
   firebase_messaging: ^16.0.4
   shared_preferences: ^2.3.2
-  flutter_secure_storage: ^9.2.4
+  flutter_secure_storage: ^10.3.4
   in_app_purchase: ^3.2.3
   speech_to_text: ^7.4.0
   flutter_svg: ^2.0.10+1
