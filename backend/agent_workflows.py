@@ -75,6 +75,7 @@ async def plan_task_step(goal: str) -> dict:
                 "kind": action.kind.value,
                 "description": action.description,
                 "url": action.url,
+                "snippet": action.value[:1200] if action.value else "",
             }
             for action in plan.actions
         ]
