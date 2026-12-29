@@ -10,6 +10,12 @@ The repository contains the Flutter Android app, guided tool-to-chat shortcuts, 
 
 The project is not yet production-ready. The app includes email/password registration and sign-in, email verification, password recovery, secure device token storage, account-scoped conversation sync, authenticated AI chat, per-account daily quotas, and a Plans & Usage dashboard. Free, Premium, and Pro entitlements exist on the backend, but paid purchases are not enabled. See `backend/BILLING_SETUP.md` for the Google Play Billing implementation plan and current release blockers.
 
+## Autonomous Agent — initial research milestone
+
+The authenticated Agent workspace supports plan preview, task persistence, progress tracking, and a bounded read-only public-research workflow. Its zero-key fallback uses public search snippets and a local extractive summary, so the initial research path does not require a paid model API or browser token. Firestore enforces limits of 3 research pages per user/day, 8 per account/day, and 100 per month.
+
+Optional full-page reading can use Cloudflare Browser Run or the legacy Browserless provider when a dedicated free-tier credential is configured. The remote browser is disabled unless explicitly enabled; it only performs public GET reads, blocks redirects and private destinations, and does not log in, submit forms, upload, purchase, post, or send messages. There is no paid fallback.
+
 ## Run the Flutter app
 
 1. Install Flutter.
@@ -41,8 +47,7 @@ The mobile account screens use the same `API_BASE_URL` build-time setting as cha
 - PDF and document understanding
 - Writing, summaries, and email assistance
 - Study and coding assistance
-- Web research and search
-- Reminders and personal productivity tools
+- Broader autonomous agent capabilities beyond the initial read-only public-research milestone
 - Audio transcription and summarization
 - User-controlled personalization and memory
 - Secure accounts, usage quotas, and subscription plans
