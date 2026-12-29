@@ -80,4 +80,33 @@ void main() {
     await expectLater(service.listTasks(), throwsException);
     service.close();
   });
+
+  test('Agent conversational research posts the message and parses source links', () async {
+    final client = MockClient((request) async {
+      expect(request.method, 'POST');
+      expect(request.url.path, '/v1/agent/chat');
+      expect(request.headers['Authorization'], 'Bearer test-token');
+      expect(jsonDecode(request.body), {'message': 'Research solar energy'});
+      return http.Response(jsonEncode({
+        'reply': 'Solar energy summary.',
+        'sources': [
+          {'title': 'Solar source', 'url': 'https://example.com/solar', 'snippet': 'Solar facts.'}
+        ],
+        'research_mode': 'public_search_snippets',
+        'message': 'Snippet-based research.',
+      }), 200);
+    });
+    final service = AgentService(
+      client: client,
+      baseUrl: 'https://api.example.test',
+      tokenProvider: () async => 'test-token',
+    );
+    final result = await service.researchMessage('Research solar energy');
+    expect(result.reply, 'Solar energy summary.');
+    expect(result.sources, hasLength(1));
+    expect(result.sources.single.title, 'Solar source');
+    expect(result.sources.single.url, 'https://example.com/solar');
+    expect(result.message, 'Snippet-based research.');
+    service.close();
+  });
 }
