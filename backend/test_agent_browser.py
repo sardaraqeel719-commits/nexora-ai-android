@@ -49,7 +49,7 @@ def test_cloudflare_config_builds_cdp_endpoint_without_exposing_token(monkeypatc
     assert endpoint == (
         "wss://api.cloudflare.com/client/v4/accounts/"
         + ("a" * 32)
-        + "/browser-rendering/devtools/browser?keep_alive=5000"
+        + "/browser-run/devtools/browser?keep_alive=10000"
     )
     assert "secret-token" not in endpoint
     assert token == "secret-token"
