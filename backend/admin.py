@@ -81,6 +81,7 @@ def _send_fcm_batches(token_documents, title: str, body: str, message_type: str)
     sent = 0
     failed = 0
     stale_refs = []
+    failure_reasons: dict[str, int] = {}
     for offset in range(0, len(token_documents), 500):
         batch_docs = token_documents[offset:offset + 500]
         batch_tokens = [item[1] for item in batch_docs]
@@ -102,10 +103,16 @@ def _send_fcm_batches(token_documents, title: str, body: str, message_type: str)
             sent += result.success_count
             failed += result.failure_count
             for index, response in enumerate(result.responses):
-                if not response.success and isinstance(response.exception, messaging.UnregisteredError):
-                    stale_refs.append(batch_docs[index][0])
-        except Exception:
+                if not response.success:
+                    error = response.exception
+                    code = str(getattr(error, "code", None) or type(error).__name__ or "unknown")
+                    failure_reasons[code] = failure_reasons.get(code, 0) + 1
+                    if isinstance(error, messaging.UnregisteredError):
+                        stale_refs.append(batch_docs[index][0])
+        except Exception as error:
             failed += len(batch_tokens)
+            code = str(getattr(error, "code", None) or type(error).__name__ or "batch_error")
+            failure_reasons[code] = failure_reasons.get(code, 0) + len(batch_tokens)
     for reference in stale_refs:
         try:
             reference.delete()
@@ -117,6 +124,7 @@ def _send_fcm_batches(token_documents, title: str, body: str, message_type: str)
         "sent": sent,
         "failed": failed,
         "stale_tokens_removed": len(stale_refs),
+        "failure_reasons": failure_reasons,
     }
 
 

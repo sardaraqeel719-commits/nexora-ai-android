@@ -125,3 +125,20 @@ def test_local_extractive_summary_does_not_require_model_api(monkeypatch):
     assert "local extractive summary" in result.lower()
     assert "Solar energy converts sunlight into electricity." in result
     assert "Limitations" in result
+
+
+
+def test_local_summary_uses_urdu_headings_and_translates_evidence(monkeypatch):
+    monkeypatch.setattr(agent_planner, "_translate_to_urdu", lambda text: "اردو ترجمہ")
+    result = agent_planner._local_extractive_summary(
+        "PAKISTAN ki economy Urdu mai samjhao",
+        [{
+            "title": "Pakistan Economic Survey",
+            "url": "https://example.com/economy",
+            "text": "Pakistan economy grew during the year with higher exports and improved revenue collection.",
+            "source": "public_search_snippet",
+        }],
+    )
+    assert "## نتائج اور اہم نکات" in result
+    assert "اردو ترجمہ" in result
+    assert "## حدود اور تصدیق" in result
