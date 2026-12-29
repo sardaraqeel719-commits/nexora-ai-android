@@ -107,11 +107,13 @@ class _AdminScreenState extends State<AdminScreen> {
         body: body.text.trim(),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Sent to ${result['sent'] ?? 0} devices. Failed: ${result['failed'] ?? 0}.'),
-        ),
-      );
+      final devices = (result['devices'] as num?)?.toInt() ?? 0;
+      final sent = (result['sent'] as num?)?.toInt() ?? 0;
+      final failed = (result['failed'] as num?)?.toInt() ?? 0;
+      final message = devices == 0
+          ? 'No devices are registered yet. Open NEXZIN AI on a device and sign in, then try again.'
+          : 'FCM accepted $sent of $devices devices for delivery. Failed: $failed. Offline devices can receive it when they reconnect (within 28 days).';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -167,7 +169,7 @@ class _AdminScreenState extends State<AdminScreen> {
         );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Sent to ' + (result['sent'] ?? 0).toString() + ' devices. Failed: ' + (result['failed'] ?? 0).toString() + '.')),
+            SnackBar(content: Text((result['devices'] ?? 0) == 0 ? 'This user has no registered devices. Ask them to open the app and sign in.' : 'FCM accepted ' + (result['sent'] ?? 0).toString() + ' devices for delivery. Failed: ' + (result['failed'] ?? 0).toString() + '. Offline devices can receive it when they reconnect (within 28 days).')),
           );
         }
       } catch (error) {
