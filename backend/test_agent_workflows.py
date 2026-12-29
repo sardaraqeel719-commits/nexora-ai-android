@@ -1,4 +1,7 @@
-import asyncio\nfrom types import SimpleNamespace\n\nfrom vercel import workflow
+import asyncio
+from types import SimpleNamespace
+
+from vercel import workflow
 
 from agent_workflows import wf
 
@@ -17,7 +20,8 @@ def test_read_only_plan_accepts_bounded_public_navigation():
             {"kind": "read_page", "description": "Read source", "url": "https://example.org", "snippet": "Useful public evidence."},
         ]
     })
-    assert len(actions) == 2\n    assert actions[1]["snippet"] == "Useful public evidence."
+    assert len(actions) == 2
+    assert actions[1]["snippet"] == "Useful public evidence."
 
 
 def test_read_only_plan_rejects_interactive_and_sensitive_actions():
