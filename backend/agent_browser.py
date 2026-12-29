@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import os
+import re
 import socket
 from urllib.parse import quote, urlsplit
 
@@ -35,7 +36,7 @@ def browser_worker_config() -> tuple[str, str]:
             raise BrowserWorkerUnavailable(
                 "Cloudflare Browser Run account ID and dedicated API token are not configured."
             )
-        if not account_id.isalnum() or len(account_id) < 16:
+        if not re.fullmatch(r"[0-9a-fA-F]{32}", account_id):
             raise BrowserWorkerUnavailable("Cloudflare account ID is invalid.")
         endpoint = (
             "wss://api.cloudflare.com/client/v4/accounts/"
