@@ -25,6 +25,45 @@ def test_agent_task_requires_authentication():
         assert client.post("/v1/agent/tasks", json={"goal": "Research public websites"}).status_code == 401
 
 
+def test_agent_plan_preview_endpoint_is_registered_and_returns_proposal(monkeypatch, tmp_path):
+    from agent_runtime import ActionKind, AgentAction, AgentPlan
+
+    async def fake_plan(goal):
+        return AgentPlan(
+            goal=goal,
+            actions=(AgentAction(
+                kind=ActionKind.READ_PAGE,
+                description="Read a public source",
+                url="https://example.com",
+            ),),
+        )
+
+    monkeypatch.setattr(agent_tasks, "create_agent_plan", fake_plan)
+    monkeypatch.setattr(agent_tasks, "_agent_execution_available", lambda: False)
+    headers = _auth_headers(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/agent/plan",
+            json={"goal": "Research public information and summarize it"},
+            headers=headers,
+        )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["goal"] == "Research public information and summarize it"
+    assert payload["actions"][0]["kind"] == "read_page"
+    assert payload["execution_available"] is False
+    assert "No browser actions" in payload["message"]
+
+
+def test_agent_plan_preview_requires_authentication():
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/v1/agent/plan",
+            json={"goal": "Research public information and summarize it"},
+        )
+    assert response.status_code == 401
+
+
 def test_agent_task_storage_disabled_fails_closed(monkeypatch, tmp_path):
     monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: False)
     headers = _auth_headers(monkeypatch, tmp_path)
