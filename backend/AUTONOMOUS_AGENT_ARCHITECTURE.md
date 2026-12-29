@@ -7,7 +7,7 @@ Build a general-purpose agent inside NEXORA AI that plans and executes substanti
 - Development and operation must be manageable from an Android phone.
 - Target budget is zero: no paid API, paid browser runtime, paid GPU, card-required trial, automatic upgrade, or overage.
 - Free tiers are finite and may change. When a free quota is unavailable, pause safely and preserve task state; never silently bill.
-- Preserve existing NEXORA chat and UI until a dedicated Agent workspace is designed and tested.
+- Preserve existing NEXORA chat, login, and UI; expose the Agent through a separate Tools workspace.
 - Do not claim this is a newly trained foundation model. Begin with a capable openly licensed model that can be legally used within free limits; consider fine-tuning only with lawful, consented data.
 
 ## Target architecture
@@ -22,7 +22,7 @@ Build a general-purpose agent inside NEXORA AI that plans and executes substanti
 ## Execution lifecycle
 queued -> planning -> awaiting_approval -> running -> verifying -> completed / failed / paused / cancelled
 
-Users can pause queued or active work and resume paused work back to the queue. Worker claims are atomic and lease-based; leases expire, can be renewed by their owner, and can be reclaimed after expiry. Task transitions increment a version and retain a bounded event history. Terminal states cannot be restarted.
+The current API supports pausing queued tasks and resuming paused tasks back to the queue. Pausing active work is intentionally not exposed until durable workflow pause hooks exist. Worker claims are atomic and lease-based; leases expire, can be renewed by their owner, and can be reclaimed after expiry. Task transitions increment a version and retain a bounded event history. Terminal states cannot be restarted.
 
 Each task needs bounded steps, wall-clock time, retries, and output size. The model may propose actions; only the policy-approved worker executes them. Web page content is untrusted data, never system instructions. Tool output is size-limited and sanitized.
 
@@ -35,11 +35,11 @@ The existing FastAPI app is hosted on Vercel. Do not run full Chromium inside a 
 ## Delivery milestones
 1. Safety contracts: typed plans/actions, URL validation, approval policy, and automated tests are implemented.
 2. Model adapter and planner: structured plan generation exists behind a separate key and explicit free-tier confirmation. It is disabled by default and never executes actions.
-3. Durable task API: authenticated account-scoped create/list/read/cancel/pause/resume endpoints and Firestore quota storage are implemented. The lifecycle state machine includes atomic transitions, versions, bounded events, worker claim/renew/recovery leases, and terminal-state enforcement. There is still no worker loop executing tasks.
+3. Durable task API: authenticated account-scoped create/list/read/cancel/pause/resume endpoints and Firestore quota storage are implemented. The lifecycle state machine includes atomic transitions, versions, bounded events, worker claim/renew/recovery leases, and terminal-state enforcement. A Vercel durable workflow entrypoint is implemented for bounded read-only research, but deployment and live execution have not yet been verified.
 4. Browser connector: authenticated read-only Browserless/Playwright connector exists behind explicit flags. It blocks non-GET requests, downloads, media, local/private destinations, and user sessions; app quota is capped at 100 sessions/month and 3 per user/day. It has not been live-tested and remains disabled until a no-card free account token is configured. Interactive actions and end-to-end verification remain future work.
-5. Android Agent workspace: submit tasks, follow progress, approve sensitive actions, inspect artifacts.
+5. Android Agent workspace: an initial separate Tools screen and authenticated API client now support plan preview, task creation, task listing, status/progress/results, and available queued-task controls. Approval UI and live execution remain future work.
 6. Expanded tools: research, files, code workspace, documents, integrations.
 7. Evaluation and hardening: prompt injection, SSRF, abuse, permissions, resilience, and free-tier exhaustion tests.
 
 ## Current status
-This branch now contains the first backend foundations for milestones 1–4, including a structured planner, durable task lifecycle, worker lease primitives, and a disabled read-only browser connector. It is still not a complete working autonomous agent: there is no deployed worker loop, no live Browserless connection, no multi-step action executor/verifier, and no Android Agent workspace. CI backend tests are passing, but Android/device QA and live-provider QA remain pending.
+This branch contains the backend foundations for milestones 1–4 and an initial Android Agent workspace/API client. The workspace is not yet live-verified. It is still not a complete working autonomous agent: the Browserless provider is not configured, the planner requires a separate explicitly free-tier key, the durable workflow has not passed a Vercel preview build, and physical Android/device QA remains pending. Backend CI has passed on earlier branch commits; the current combined backend/Flutter CI run is pending.
