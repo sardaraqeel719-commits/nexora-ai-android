@@ -18,7 +18,7 @@ android {
         versionName = flutter.versionName
     }
 
-    // Use the same persistent CI debug key whose SHA-1 is registered in Firebase.
+    // Use the standard Android debug keystore prepared by CI or the local Android SDK.
     signingConfigs {
         getByName("debug") {
             storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
