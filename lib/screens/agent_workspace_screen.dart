@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/agent_service.dart';
@@ -22,6 +24,7 @@ class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
   bool _busy = false;
   String? _error;
   String? _notice;
+  Timer? _pollTimer;
 
   @override
   void initState() {
@@ -32,6 +35,7 @@ class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
   @override
   void dispose() {
     _goalController.dispose();
+    _pollTimer?.cancel();
     if (widget._service == null) _service.close();
     super.dispose();
   }
@@ -48,12 +52,31 @@ class _AgentWorkspaceScreenState extends State<AgentWorkspaceScreen> {
         _taskList = result;
         _loading = false;
       });
+      _syncTaskPolling();
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _error = error.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
+    }
+  }
+
+
+  void _syncTaskPolling() {
+    final hasActiveTask = _taskList?.tasks.any(
+          (task) => const {'planning', 'running', 'verifying', 'awaiting_approval'}
+              .contains(task.status),
+        ) ??
+        false;
+    if (hasActiveTask && _pollTimer == null) {
+      _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+        if (!mounted || _loading || _busy) return;
+        _refresh();
+      });
+    } else if (!hasActiveTask) {
+      _pollTimer?.cancel();
+      _pollTimer = null;
     }
   }
 

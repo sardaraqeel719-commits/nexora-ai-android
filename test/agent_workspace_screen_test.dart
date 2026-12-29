@@ -40,7 +40,50 @@ class _FakeAgentService extends AgentService {
   }
 }
 
+
+class _PollingAgentService extends AgentService {
+  _PollingAgentService() : super(baseUrl: 'https://example.invalid', tokenProvider: _token);
+
+  static Future<String?> _token() async => 'test-token';
+
+  int listCalls = 0;
+
+  @override
+  Future<AgentTaskList> listTasks() async {
+    listCalls++;
+    final task = AgentTask(
+      id: 'task-poll',
+      goal: 'Track a running research task',
+      status: listCalls == 1 ? 'running' : 'completed',
+      stepsCompleted: listCalls == 1 ? 1 : 2,
+      stepsTotal: 2,
+      createdAt: '2026-12-29T00:00:00Z',
+    );
+    return AgentTaskList(
+      tasks: [task],
+      executionAvailable: false,
+      message: 'Execution is not configured.',
+    );
+  }
+}
+
 void main() {
+
+  testWidgets('Agent workspace automatically refreshes active tasks', (tester) async {
+    final service = _PollingAgentService();
+    await tester.pumpWidget(MaterialApp(home: AgentWorkspaceScreen(service: service)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('RUNNING'), findsOneWidget);
+    expect(service.listCalls, 1);
+
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pumpAndSettle();
+
+    expect(service.listCalls, 2);
+    expect(find.text('COMPLETED'), findsOneWidget);
+  });
+
   testWidgets('Agent workspace previews a plan without executing it', (tester) async {
     final service = _FakeAgentService();
     await tester.pumpWidget(MaterialApp(home: AgentWorkspaceScreen(service: service)));
