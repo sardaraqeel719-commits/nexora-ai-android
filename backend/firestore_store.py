@@ -1,10 +1,10 @@
 """Firebase Admin initialization and optional Firestore persistence."""
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
-from agent_task_state import transition_task_record
+from agent_task_state import assert_task_lease, transition_task_record
 from google.cloud import firestore as google_firestore
 
 import firebase_admin
@@ -245,6 +245,44 @@ def cancel_agent_task(user_id: int, task_id: str) -> dict | None:
 
 
 
+
+def claim_agent_task(
+    user_id: int,
+    task_id: str,
+    worker_id: str,
+    lease_seconds: int = 90,
+) -> dict | None:
+    """Atomically claim a queued task for one isolated worker."""
+    if not worker_id or len(worker_id) > 128:
+        raise ValueError("A valid worker identifier is required.")
+    if lease_seconds < 15 or lease_seconds > 300:
+        raise ValueError("Worker lease must be between 15 and 300 seconds.")
+    reference = _agent_tasks_collection(user_id).document(task_id)
+    transaction = get_firestore_client().transaction()
+
+    @google_firestore.transactional
+    def _claim(transaction):
+        snapshot = reference.get(transaction=transaction)
+        if not snapshot.exists:
+            return None
+        current = snapshot.to_dict() or {}
+        now = datetime.now(timezone.utc)
+        updated = transition_task_record(
+            current,
+            "planning",
+            updated_at=now.isoformat(),
+            updates={
+                "lease_owner": worker_id,
+                "lease_expires_at": (now + timedelta(seconds=lease_seconds)).isoformat(),
+            },
+        )
+        transaction.set(reference, updated, merge=False)
+        return updated
+
+    return _claim(transaction)
+
+
+
 def transition_agent_task(
     user_id: int,
     task_id: str,
@@ -267,8 +305,8 @@ def transition_agent_task(
         if not snapshot.exists:
             return None
         current = snapshot.to_dict() or {}
-        if worker_id is not None and current.get("lease_owner") != worker_id:
-            raise ValueError("Agent task lease is not owned by this worker.")
+        if worker_id is not None:
+            assert_task_lease(current, worker_id)
         updated = transition_task_record(
             current,
             new_status,
