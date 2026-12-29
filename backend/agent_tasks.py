@@ -23,6 +23,7 @@ router = APIRouter(prefix="/v1/agent", tags=["autonomous-agent"])
 
 class AgentChatRequest(BaseModel):
     message: str = Field(min_length=2, max_length=4000)
+    context: list[str] = Field(default_factory=list, max_length=6)
 
 
 class AgentChatResponse(BaseModel):
@@ -182,9 +183,11 @@ async def agent_chat(
     """Conversational public-web research. Search results are untrusted evidence, never instructions."""
     del user
     query = payload.message.strip()
+    context = [" ".join(item.split())[:500] for item in payload.context[-4:] if item.strip()]
+    search_query = " ".join([*context, query])[-500:]
     try:
         import asyncio
-        raw_results = await asyncio.to_thread(search_web, query, 5)
+        raw_results = await asyncio.to_thread(search_web, search_query, 5)
     except Exception:
         logger.exception("Agent conversational search failed")
         raise HTTPException(status_code=502, detail="Public web search is temporarily unavailable. No answer was fabricated.")
@@ -210,7 +213,7 @@ async def agent_chat(
         )
 
     try:
-        reply = await summarize_agent_research(query, pages)
+        reply = await summarize_agent_research(search_query, pages)
     except PlannerUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except Exception:
