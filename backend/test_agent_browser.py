@@ -41,3 +41,19 @@ def test_browserless_config_accepts_explicit_free_setup(monkeypatch):
 def test_public_destination_rejects_local_literal():
     with pytest.raises(AgentPlanError):
         asyncio.run(agent_browser._assert_public_destination("http://127.0.0.1/"))
+
+
+@pytest.mark.parametrize("endpoint", [
+    "wss://user:pass@production-sfo.browserless.io",
+    "wss://production-sfo.browserless.io:9443",
+    "wss://production-sfo.browserless.io/custom",
+    "wss://production-sfo.browserless.io?other=1",
+    "wss://production-sfo.browserless.io#fragment",
+])
+def test_browser_endpoint_rejects_credentials_ports_and_custom_url_parts(monkeypatch, endpoint):
+    monkeypatch.setenv("AGENT_BROWSER_ENABLED", "true")
+    monkeypatch.setenv("AGENT_BROWSER_FREE_TIER_CONFIRMED", "true")
+    monkeypatch.setenv("BROWSERLESS_API_KEY", "test-token")
+    monkeypatch.setenv("BROWSERLESS_WS_ENDPOINT", endpoint)
+    with pytest.raises(agent_browser.BrowserWorkerUnavailable):
+        agent_browser.browser_worker_config()
