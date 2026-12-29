@@ -6,12 +6,12 @@ from datetime import datetime, timedelta, timezone
 
 TERMINAL_STATUSES = {"completed", "failed", "cancelled"}
 ALLOWED_TRANSITIONS = {
-    "queued": {"planning", "cancelled", "failed"},
+    "queued": {"planning", "paused", "cancelled", "failed"},
     "planning": {"awaiting_approval", "running", "paused", "failed", "cancelled"},
     "awaiting_approval": {"running", "paused", "cancelled"},
     "running": {"awaiting_approval", "verifying", "paused", "failed", "cancelled"},
     "verifying": {"running", "completed", "paused", "failed", "cancelled"},
-    "paused": {"planning", "running", "cancelled"},
+    "paused": {"queued", "planning", "running", "cancelled"},
     "completed": set(),
     "failed": set(),
     "cancelled": set(),
