@@ -18,7 +18,7 @@ class _FakeAgentService extends AgentService {
       );
 
   @override
-  Future<AgentChatResponse> researchMessage(String message) async {
+  Future<AgentChatResponse> researchMessage(String message, {List<String> context = const []}) async {
     researchCalls++;
     return const AgentChatResponse(
       reply: '## تحقیق کا خلاصہ\nسولر توانائی سورج کی روشنی سے بجلی بناتی ہے۔',
