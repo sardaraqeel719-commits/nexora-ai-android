@@ -206,3 +206,63 @@ def test_browser_read_fails_closed_when_quota_storage_errors(monkeypatch, tmp_pa
             headers=headers,
         )
     assert response.status_code == 503
+
+
+
+def test_start_agent_task_is_disabled_by_default(monkeypatch, tmp_path):
+    monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(agent_tasks.firestore_store, "get_agent_task", lambda *args: {
+        "id": "task-start", "goal": "Research public sources", "status": "queued",
+        "created_at": "2026-12-29T00:00:00+00:00",
+        "updated_at": "2026-12-29T00:00:00+00:00",
+    })
+    monkeypatch.setattr(agent_tasks, "_agent_execution_available", lambda: False)
+    headers = _auth_headers(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        response = client.post("/v1/agent/tasks/task-start/start", headers=headers)
+    assert response.status_code == 503
+
+
+def test_start_agent_task_queues_durable_workflow(monkeypatch, tmp_path):
+    monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(agent_tasks, "_agent_execution_available", lambda: True)
+    monkeypatch.setattr(agent_tasks.firestore_store, "get_agent_task", lambda *args: {
+        "id": "task-start", "goal": "Research public sources", "status": "queued",
+        "created_at": "2026-12-29T00:00:00+00:00",
+        "updated_at": "2026-12-29T00:00:00+00:00",
+    })
+    class FakeRun:
+        run_id = "wrun_test123"
+    async def fake_start(function, **kwargs):
+        assert function is agent_tasks.execute_agent_task
+        assert kwargs == {"user_id": 1, "task_id": "task-start"}
+        return FakeRun()
+    monkeypatch.setattr(agent_tasks.workflow, "start", fake_start)
+    monkeypatch.setattr(
+        agent_tasks.firestore_store,
+        "set_agent_task_workflow_run",
+        lambda user_id, task_id, run_id: run_id,
+    )
+    headers = _auth_headers(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        response = client.post("/v1/agent/tasks/task-start/start", headers=headers)
+    assert response.status_code == 202
+    assert response.json()["workflow_run_id"] == "wrun_test123"
+
+
+def test_start_agent_task_reuses_existing_workflow_run(monkeypatch, tmp_path):
+    monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(agent_tasks.firestore_store, "get_agent_task", lambda *args: {
+        "id": "task-start", "goal": "Research public sources", "status": "running",
+        "workflow_run_id": "wrun_existing",
+        "created_at": "2026-12-29T00:00:00+00:00",
+        "updated_at": "2026-12-29T00:00:00+00:00",
+    })
+    async def unexpected_start(*args, **kwargs):
+        raise AssertionError("Existing workflow must not be started again.")
+    monkeypatch.setattr(agent_tasks.workflow, "start", unexpected_start)
+    headers = _auth_headers(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        response = client.post("/v1/agent/tasks/task-start/start", headers=headers)
+    assert response.status_code == 202
+    assert response.json()["workflow_run_id"] == "wrun_existing"
