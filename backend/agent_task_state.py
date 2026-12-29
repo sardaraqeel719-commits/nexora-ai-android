@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 TERMINAL_STATUSES = {"completed", "failed", "cancelled"}
 ALLOWED_TRANSITIONS = {
@@ -109,7 +109,7 @@ def claim_task_record(
         raise InvalidAgentTaskTransition("A valid worker identifier is required.")
     if lease_seconds < 15 or lease_seconds > 300:
         raise InvalidAgentTaskTransition("Worker lease must be between 15 and 300 seconds.")
-    expiry = (now + __import__("datetime").timedelta(seconds=lease_seconds)).isoformat()
+    expiry = (now + timedelta(seconds=lease_seconds)).isoformat()
     status = current.get("status")
     if status in {"queued", "paused"}:
         return transition_task_record(
