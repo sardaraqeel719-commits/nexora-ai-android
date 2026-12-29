@@ -1,6 +1,7 @@
 """Authenticated API for durable NEXORA autonomous-agent tasks and workflows."""
 import logging
 import os
+import re
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -19,6 +20,33 @@ from web_search import search_web
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/agent", tags=["autonomous-agent"])
+
+
+def _agent_search_query(message: str) -> str:
+    """Expand common Urdu/Roman-Urdu research requests into focused free-web queries."""
+    normalized = " ".join(message.lower().split())
+    economy_terms = ("economy", "maeeshat", "معیشت", "اقتصاد", "مہنگائی", "جی ڈی پی")
+    pakistan_terms = ("pakistan", "پاکستان")
+    if any(term in normalized for term in economy_terms) and any(term in normalized for term in pakistan_terms):
+        return "Pakistan economy latest GDP growth inflation exports imports unemployment fiscal deficit public debt 2026"
+    # Strip common Roman-Urdu filler so search engines receive the actual topic.
+    cleaned = re.sub(r"\\b(ki|ka|ke|per|par|mai|mein|mujhe|samjhao|batao|btao|kya|kia|hai|hain|urdu|please)\\b", " ", normalized)
+    cleaned = re.sub(r"[^\\w\\s\\u0600-\\u06ff]", " ", cleaned)
+    cleaned = " ".join(cleaned.split())
+    return cleaned[:450] or message.strip()[:450]
+
+
+def _agent_result_relevant(query: str, item: dict) -> bool:
+    normalized = query.lower()
+    title_snippet = (str(item.get("title") or "") + " " + str(item.get("snippet") or "")).lower()
+    if "pakistan economy" in normalized:
+        economy = any(term in title_snippet for term in (
+            "econom", "gdp", "inflation", "fiscal", "export", "import", "debt",
+            "pakistan", "پاکستان", "معیشت", "مہنگائی",
+        ))
+        pakistan = any(term in title_snippet for term in ("pakistan", "پاکستان"))
+        return economy and pakistan
+    return True
 
 
 class AgentChatRequest(BaseModel):
@@ -183,8 +211,7 @@ async def agent_chat(
     """Conversational public-web research. Search results are untrusted evidence, never instructions."""
     del user
     query = payload.message.strip()
-    context = [" ".join(item.split())[:500] for item in payload.context[-4:] if item.strip()]
-    search_query = " ".join([*context, query])[-500:]
+    search_query = _agent_search_query(query)
     try:
         import asyncio
         raw_results = await asyncio.to_thread(search_web, search_query, 5)
@@ -193,7 +220,9 @@ async def agent_chat(
         raise HTTPException(status_code=502, detail="Public web search is temporarily unavailable. No answer was fabricated.")
 
     pages: list[dict] = []
-    for item in raw_results:
+    for item in sorted(raw_results, key=lambda item: not _agent_result_relevant(search_query, item)):
+        if not _agent_result_relevant(search_query, item):
+            continue
         try:
             url = validate_public_http_url(str(item.get("url") or ""))
         except AgentPlanError:
