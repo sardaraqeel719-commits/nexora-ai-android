@@ -70,7 +70,7 @@ def _create_local_research_plan(goal: str) -> AgentPlan:
             kind=ActionKind.READ_PAGE,
             description=f"Read public source: {title}",
             url=url,
-            value=str(item.get("snippet") or "")[:1200],
+            value=str(item.get("snippet") or title)[:1200],
         ))
     if not actions:
         raise PlannerUnavailable(
@@ -114,6 +114,10 @@ def _local_extractive_summary(goal: str, pages: list[dict]) -> str:
         sections.extend(f"- {sentence[:500]}" for _, _, sentence in chosen)
     if len(sections) <= 2:
         sections.append("No sufficiently long evidence sentences were available in the returned pages.")
+    if any(page.get("source") == "public_search_snippet" for page in pages):
+        sections.append(
+            "Some evidence is limited to public search-result snippets because a remote browser is not configured."
+        )
     sections.extend([
         "## Limitations",
         "This report extracts source sentences rather than generating an AI interpretation. Verify important claims against the linked original sources.",
