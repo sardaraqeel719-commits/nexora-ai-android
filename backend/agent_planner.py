@@ -129,7 +129,7 @@ async def create_agent_plan(goal: str) -> AgentPlan:
     try:
         client, model = _planner_client()
     except PlannerUnavailable:
-        return await asyncio.to_thread(_create_local_research_plan, goal)
+        return await asyncio.to_thread(create_local_research_plan, goal)
     try:
         response = await client.chat.completions.create(
             model=model,
