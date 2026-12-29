@@ -134,3 +134,19 @@ rather than silently writing to a different store.
 chat, or bundle it in the Android app. Store it only as a backend-host secret.
 Existing SQLite conversations are not automatically migrated. Back up and plan a
 verified migration before changing live storage.
+
+
+## Autonomous Agent — read-only research milestone
+
+The authenticated Agent API provides:
+
+- `POST /v1/agent/plan` — preview a bounded research plan without executing it.
+- `POST /v1/agent/tasks` and `POST /v1/agent/tasks/{task_id}/start` — create and start a durable research task.
+- `GET /v1/agent/tasks` and `GET /v1/agent/tasks/{task_id}` — read task status, progress, and result.
+- Pause, resume, and cancel endpoints for task control.
+
+The default zero-key path uses the existing public web-search integration to collect up to three result snippets, then creates a local extractive summary. It does not require a Groq/OpenAI key or a browser-provider token. Firestore applies atomic limits of three research pages per user/day, eight per account/day, and 100 per month.
+
+Optional full-page reads can use Cloudflare Browser Run or the legacy Browserless provider. Remote browser access is disabled unless explicitly enabled and a dedicated free-tier credential is configured. Browser reads are GET-only, block private destinations and redirects, do not use user cookies or logins, and cannot submit forms, upload files, purchase, post, or send messages. No paid fallback or overage is enabled.
+
+The optional Groq planner enhancement uses a separate `AGENT_GROQ_API_KEY` and explicit free-tier confirmation; it never reuses the chat provider key. See `backend/AUTONOMOUS_AGENT_ARCHITECTURE.md` and `backend/.env.example` for the implementation and configuration details.
