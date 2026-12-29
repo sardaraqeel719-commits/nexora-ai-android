@@ -165,3 +165,36 @@ def test_terminal_transition_releases_worker_lease():
     )
     assert "lease_owner" not in completed
     assert "lease_expires_at" not in completed
+
+
+
+def test_transition_event_id_makes_firestore_step_retry_idempotent():
+    current = task()
+    first = transition_task_record(
+        current, "planning", updated_at="now", event_id="step-claim"
+    )
+    retried = transition_task_record(
+        first, "planning", updated_at="later", event_id="step-claim"
+    )
+    assert retried == first
+    assert retried["version"] == 1
+    assert len(retried["events"]) == 1
+
+
+def test_progress_update_is_idempotent_and_protects_identity():
+    from agent_task_state import update_task_record
+
+    current = task("running")
+    first = update_task_record(
+        current, {"steps_completed": 1, "steps_total": 2, "current_step": "Reading"},
+        updated_at="now", event_id="progress-1",
+    )
+    retried = update_task_record(
+        first, {"steps_completed": 2, "steps_total": 2},
+        updated_at="later", event_id="progress-1",
+    )
+    assert retried == first
+    with pytest.raises(InvalidAgentTaskTransition):
+        update_task_record(
+            current, {"goal": "replace goal"}, updated_at="now"
+        )
