@@ -30,8 +30,8 @@ def _agent_search_query(message: str) -> str:
     if any(term in normalized for term in economy_terms) and any(term in normalized for term in pakistan_terms):
         return "Pakistan economy latest GDP growth inflation exports imports unemployment fiscal deficit public debt 2026"
     # Strip common Roman-Urdu filler so search engines receive the actual topic.
-    cleaned = re.sub(r"\\b(ki|ka|ke|per|par|mai|mein|mujhe|samjhao|batao|btao|kya|kia|hai|hain|urdu|please)\\b", " ", normalized)
-    cleaned = re.sub(r"[^\\w\\s\\u0600-\\u06ff]", " ", cleaned)
+    cleaned = re.sub(r"\b(ki|ka|ke|per|par|mai|mein|mujhe|samjhao|batao|btao|kya|kia|hai|hain|urdu|please)\b", " ", normalized)
+    cleaned = re.sub(r"[^\w\s\u0600-\u06ff]", " ", cleaned)
     cleaned = " ".join(cleaned.split())
     return cleaned[:450] or message.strip()[:450]
 
