@@ -101,3 +101,61 @@ def test_browser_endpoint_rejects_credentials_ports_and_custom_url_parts(monkeyp
     monkeypatch.setenv("BROWSERLESS_WS_ENDPOINT", endpoint)
     with pytest.raises(agent_browser.BrowserWorkerUnavailable):
         agent_browser.browser_worker_config()
+
+class _FakeBrowserRequest:
+    def __init__(self, method="GET", resource_type="document", url="https://example.com"):
+        self.method = method
+        self.resource_type = resource_type
+        self.url = url
+
+
+class _FakeBrowserRoute:
+    def __init__(self, status=200, method="GET", resource_type="document"):
+        from types import SimpleNamespace
+        self.request = _FakeBrowserRequest(method=method, resource_type=resource_type)
+        self.response = SimpleNamespace(status=status)
+        self.fetch_kwargs = None
+        self.aborted = False
+        self.fulfilled = None
+
+    async def fetch(self, **kwargs):
+        self.fetch_kwargs = kwargs
+        return self.response
+
+    async def abort(self):
+        self.aborted = True
+
+    async def fulfill(self, response):
+        self.fulfilled = response
+
+
+def test_browser_request_guard_rejects_redirects(monkeypatch):
+    monkeypatch.setattr(agent_browser, "_assert_public_destination", lambda url: asyncio.sleep(0))
+    route = _FakeBrowserRoute(status=302)
+    asyncio.run(agent_browser._guard_browser_request(route))
+    assert route.fetch_kwargs == {"max_redirects": 0, "timeout": 15000}
+    assert route.aborted is True
+    assert route.fulfilled is None
+
+
+def test_browser_request_guard_fulfills_safe_get_response(monkeypatch):
+    monkeypatch.setattr(agent_browser, "_assert_public_destination", lambda url: asyncio.sleep(0))
+    route = _FakeBrowserRoute(status=200)
+    asyncio.run(agent_browser._guard_browser_request(route))
+    assert route.aborted is False
+    assert route.fulfilled is route.response
+
+
+def test_browser_request_guard_blocks_non_get_methods():
+    route = _FakeBrowserRoute(method="POST")
+    asyncio.run(agent_browser._guard_browser_request(route))
+    assert route.aborted is True
+    assert route.fetch_kwargs is None
+
+
+def test_browser_request_guard_blocks_images_before_fetch(monkeypatch):
+    monkeypatch.setattr(agent_browser, "_assert_public_destination", lambda url: asyncio.sleep(0))
+    route = _FakeBrowserRoute(resource_type="image")
+    asyncio.run(agent_browser._guard_browser_request(route))
+    assert route.aborted is True
+    assert route.fetch_kwargs is None
