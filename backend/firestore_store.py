@@ -5,9 +5,10 @@ from datetime import datetime, timezone
 from functools import lru_cache
 
 from agent_task_state import transition_task_record
+from google.cloud import firestore as google_firestore
 
 import firebase_admin
-from firebase_admin import auth as firebase_auth, credentials, firestore
+from firebase_admin import auth as firebase_auth, credentials
 
 
 def firestore_enabled() -> bool:
@@ -173,8 +174,6 @@ def find_user_profile_by_firebase_uid(uid: str) -> tuple[int, dict] | None:
 """Account-scoped durable storage for autonomous agent task requests."""
 from datetime import datetime, timezone
 from uuid import uuid4
-
-from google.cloud import firestore as google_firestore
 
 
 def _agent_tasks_collection(user_id: int):
