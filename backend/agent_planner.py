@@ -70,6 +70,7 @@ def _create_local_research_plan(goal: str) -> AgentPlan:
             kind=ActionKind.READ_PAGE,
             description=f"Read public source: {title}",
             url=url,
+            value=str(item.get("snippet") or "")[:1200],
         ))
     if not actions:
         raise PlannerUnavailable(
