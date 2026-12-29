@@ -98,8 +98,8 @@ def _local_extractive_summary(goal: str, pages: list[dict]) -> str:
         title = str(page.get("title") or page.get("url") or f"Source {index + 1}")[:200]
         text = str(page.get("text") or "")[:6000]
         sentences = [
-            re.sub(r"\\s+", " ", sentence).strip()
-            for sentence in re.split(r"(?<=[.!?])\\s+|\\n+", text)
+            re.sub(r"\s+", " ", sentence).strip()
+            for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
             if len(sentence.strip()) >= 35
         ]
         if not sentences:
@@ -117,7 +117,7 @@ def _local_extractive_summary(goal: str, pages: list[dict]) -> str:
         "## Limitations",
         "This report extracts source sentences rather than generating an AI interpretation. Verify important claims against the linked original sources.",
     ])
-    return "\\n\\n".join(sections)[:12000]
+    return "\n\n".join(sections)[:12000]
 
 
 async def create_agent_plan(goal: str) -> AgentPlan:
