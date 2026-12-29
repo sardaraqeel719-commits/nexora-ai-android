@@ -200,6 +200,8 @@ def create_agent_task(user_id: int, goal: str) -> dict:
         "error": None,
         "created_at": now,
         "updated_at": now,
+        "version": 0,
+        "events": [],
     }
     collection.document(task_id).create(payload)
     return payload
@@ -229,15 +231,16 @@ def cancel_agent_task(user_id: int, task_id: str) -> dict | None:
         snapshot = reference.get(transaction=transaction)
         if not snapshot.exists:
             return None
-        payload = snapshot.to_dict()
+        payload = snapshot.to_dict() or {}
         if payload.get("status") in {"completed", "failed", "cancelled"}:
             return payload
-        payload.update({
-            "status": "cancelled",
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        })
-        transaction.set(reference, payload)
-        return payload
+        updated = transition_task_record(
+            payload,
+            "cancelled",
+            updated_at=datetime.now(timezone.utc).isoformat(),
+        )
+        transaction.set(reference, updated, merge=False)
+        return updated
 
     return _cancel(transaction)
 
