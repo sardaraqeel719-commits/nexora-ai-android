@@ -237,16 +237,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
-          TextButton.icon(
-            onPressed: () => setState(() {
-              _selectedIndex = 1;
-              _gptMode = true;
-              _mathAssistantMode = false;
-              _studyAssistantMode = false;
-            }),
-            icon: const Icon(Icons.fullscreen_rounded, size: 18),
-            label: const Text('GPT Mode'),
-          ),
           if (widget.isPreview)
             IconButton(
               onPressed: widget.onSignOut,
