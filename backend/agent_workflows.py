@@ -15,6 +15,7 @@ from agent_browser import (
 from agent_planner import (
     PlannerUnavailable,
     create_agent_plan,
+    create_local_research_plan,
     summarize_agent_research,
 )
 from agent_runtime import AgentPlanError, ActionKind, validate_public_http_url
@@ -69,13 +70,21 @@ async def claim_task_step(user_id: int, task_id: str, worker_id: str) -> dict:
 @wf.step(max_retries=0)
 async def plan_task_step(goal: str) -> dict:
     try:
-        plan = await create_agent_plan(goal)
+        try:
+            browser_worker_config()
+        except BrowserWorkerUnavailable:
+            # Without remote browser credentials, plan directly from safe public
+            # search snippets so the zero-key workflow can still complete.
+            import asyncio
+            plan = await asyncio.to_thread(create_local_research_plan, goal)
+        else:
+            plan = await create_agent_plan(goal)
         actions = [
             {
                 "kind": action.kind.value,
                 "description": action.description,
                 "url": action.url,
-                "snippet": action.value[:1200] if action.value else "",
+                "snippet": action.value[:1200] if action.value and plan.metadata.get("planner_mode") == "local_search" else "",
             }
             for action in plan.actions
         ]
