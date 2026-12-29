@@ -109,3 +109,54 @@ def test_browser_read_disabled_by_default(monkeypatch, tmp_path):
             headers=headers,
         )
     assert response.status_code == 503
+
+
+
+def test_agent_task_pause_and_resume(monkeypatch, tmp_path):
+    monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: True)
+    state = {"status": "queued"}
+
+    def transition(user_id, task_id, new_status):
+        if task_id != "task-pause":
+            return None
+        from datetime import datetime, timezone
+        from agent_task_state import transition_task_record
+        current = {
+            "id": task_id,
+            "goal": "Research public websites and summarize findings",
+            "status": state["status"],
+            "current_step": None,
+            "steps_completed": 0,
+            "steps_total": 0,
+            "requires_approval": False,
+            "result": None,
+            "error": None,
+            "created_at": "2026-12-29T00:00:00+00:00",
+            "updated_at": "2026-12-29T00:00:00+00:00",
+            "version": 0,
+            "events": [],
+        }
+        updated = transition_task_record(
+            current, new_status, updated_at=datetime.now(timezone.utc).isoformat()
+        )
+        state["status"] = updated["status"]
+        return updated
+
+    monkeypatch.setattr(agent_tasks.firestore_store, "transition_agent_task", transition)
+    headers = _auth_headers(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        paused = client.post("/v1/agent/tasks/task-pause/pause", headers=headers)
+        assert paused.status_code == 200
+        assert paused.json()["status"] == "paused"
+        resumed = client.post("/v1/agent/tasks/task-pause/resume", headers=headers)
+        assert resumed.status_code == 200
+        assert resumed.json()["status"] == "queued"
+
+
+def test_agent_task_pause_rejects_missing_task(monkeypatch, tmp_path):
+    monkeypatch.setattr(agent_tasks.firestore_store, "firestore_enabled", lambda: True)
+    monkeypatch.setattr(agent_tasks.firestore_store, "transition_agent_task", lambda *args: None)
+    headers = _auth_headers(monkeypatch, tmp_path)
+    with TestClient(main.app) as client:
+        response = client.post("/v1/agent/tasks/missing/pause", headers=headers)
+    assert response.status_code == 404
