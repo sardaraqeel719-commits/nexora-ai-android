@@ -174,7 +174,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _pickDocumentFile() async {
     if (_isPickingDocument || _isSending || widget.previewOnly) return;
     try {
-      final file = await FilePicker.platform.pickFile(
+      final file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: const ['pdf', 'docx'],
       );
@@ -228,7 +228,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _pickImageFile() async {
     if (_isPickingDocument || _isSending || widget.previewOnly) return;
     try {
-      final file = await FilePicker.platform.pickFile(
+      final file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
       );
