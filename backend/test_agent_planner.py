@@ -51,6 +51,7 @@ def test_planner_validates_output_and_forces_sensitive_approval(monkeypatch):
     monkeypatch.setattr(agent_planner, "AsyncOpenAI", FakeAsyncClient)
     plan = asyncio.run(agent_planner.create_agent_plan("Send an email"))
     assert plan.actions[0].kind == ActionKind.SEND_MESSAGE
+    assert plan.goal == "Send an email"
     assert plan.actions[0].requires_approval is True
 
 
