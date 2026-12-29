@@ -1,9 +1,6 @@
-"""Authenticated API for durable NEXORA autonomous-agent task requests.
-
-Tasks remain queued until a separately deployed, isolated worker is available.
-This API never pretends to execute a task.
-"""
+"""Authenticated API for durable NEXORA autonomous-agent tasks and workflows."""
 import logging
+import os
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,7 +8,9 @@ from pydantic import BaseModel, Field
 
 import firestore_store
 from auth import UserResponse, get_current_user
-from agent_planner import PlannerUnavailable, create_agent_plan
+from agent_planner import PlannerUnavailable, create_agent_plan, planner_configured
+from agent_workflows import execute_agent_task
+from vercel import workflow
 from agent_task_state import InvalidAgentTaskTransition
 from agent_browser import BrowserWorkerUnavailable, browser_worker_config, read_public_page, _assert_public_destination
 from datetime import datetime, timezone
@@ -36,12 +35,34 @@ class AgentTaskResponse(BaseModel):
     error: str | None = None
     created_at: str
     updated_at: str
+    workflow_run_id: str | None = None
+
+
+class StartAgentTaskResponse(BaseModel):
+    task_id: str
+    workflow_run_id: str
+    status: str
+    message: str
 
 
 class AgentTaskListResponse(BaseModel):
     tasks: list[AgentTaskResponse]
     execution_available: bool = False
     message: str
+
+
+
+def _agent_execution_available() -> bool:
+    if os.getenv("AGENT_WORKFLOW_ENABLED", "").strip().lower() not in {"1", "true", "yes"}:
+        return False
+    if not planner_configured():
+        return False
+    try:
+        browser_worker_config()
+    except BrowserWorkerUnavailable:
+        return False
+    return firestore_store.firestore_enabled()
+
 
 
 def _require_durable_storage() -> None:
@@ -131,8 +152,8 @@ async def plan_task(
             }
             for action in plan.actions
         ],
-        "execution_available": False,
-        "message": "Plan generated and policy-validated. No browser actions have been executed.",
+        "execution_available": _agent_execution_available(),
+        "message": "Plan generated and policy-validated. No browser actions have been executed; start a task to run the read-only research workflow.",
     }
 
 
@@ -153,6 +174,60 @@ async def create_task(
     return task
 
 
+@router.post(
+    "/tasks/{task_id}/start",
+    response_model=StartAgentTaskResponse,
+    status_code=202,
+)
+async def start_task(
+    task_id: str,
+    user: UserResponse = Depends(get_current_user),
+):
+    _require_durable_storage()
+    task = firestore_store.get_agent_task(user.id, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    if task.get("workflow_run_id"):
+        return {
+            "task_id": task_id,
+            "workflow_run_id": task["workflow_run_id"],
+            "status": task["status"],
+            "message": "This task already has a durable workflow run.",
+        }
+    if task.get("status") != "queued":
+        raise HTTPException(status_code=409, detail="Only queued tasks can be started.")
+    if not _agent_execution_available():
+        raise HTTPException(
+            status_code=503,
+            detail="Agent execution is disabled or its verified free-tier planner/browser configuration is incomplete.",
+        )
+    try:
+        run = await workflow.start(
+            execute_agent_task,
+            user_id=user.id,
+            task_id=task_id,
+        )
+        stored_run_id = firestore_store.set_agent_task_workflow_run(
+            user.id, task_id, run.run_id
+        )
+        if not stored_run_id:
+            raise RuntimeError("The task could not be linked to its workflow run.")
+        return {
+            "task_id": task_id,
+            "workflow_run_id": stored_run_id,
+            "status": task.get("status", "queued"),
+            "message": "Durable Agent research workflow queued. Poll the task for progress.",
+        }
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Could not start durable Agent workflow")
+        raise HTTPException(
+            status_code=503,
+            detail="The durable workflow could not be started. The task remains saved and no paid fallback was attempted.",
+        )
+
+
 @router.get("/tasks", response_model=AgentTaskListResponse)
 async def list_tasks(user: UserResponse = Depends(get_current_user)):
     _require_durable_storage()
@@ -163,8 +238,8 @@ async def list_tasks(user: UserResponse = Depends(get_current_user)):
         raise HTTPException(status_code=503, detail="Agent task storage is temporarily unavailable.")
     return {
         "tasks": tasks,
-        "execution_available": False,
-        "message": "Tasks are saved securely but are not yet executed; the isolated browser worker is the next milestone.",
+        "execution_available": _agent_execution_available(),
+        "message": "Tasks are saved securely. The durable read-only research workflow is available only when its free-tier providers and feature flag are configured.",
     }
 
 
@@ -191,6 +266,13 @@ async def cancel_task(task_id: str, user: UserResponse = Depends(get_current_use
         raise HTTPException(status_code=503, detail="Agent task storage is temporarily unavailable.")
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
+    run_id = task.get("workflow_run_id")
+    if run_id:
+        try:
+            await workflow.get_run(run_id).terminate(reason="Cancelled by user.")
+        except Exception:
+            # Firestore cancellation remains authoritative; the worker checks status between steps.
+            logger.exception("Could not signal Vercel workflow cancellation")
     return task
 
 
