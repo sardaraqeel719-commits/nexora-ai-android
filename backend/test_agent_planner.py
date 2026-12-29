@@ -94,6 +94,7 @@ def test_local_search_planner_works_without_model_credentials(monkeypatch):
     assert plan.metadata["planner_mode"] == "local_search"
     assert len(plan.actions) == 2
     assert all(action.kind == ActionKind.READ_PAGE for action in plan.actions)
+    assert plan.actions[0].value == "Public source"
 
 
 def test_local_search_planner_discards_private_destinations(monkeypatch):
