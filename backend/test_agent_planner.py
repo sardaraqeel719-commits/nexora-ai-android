@@ -1,3 +1,4 @@
+import asyncio
 import json
 from types import SimpleNamespace
 
@@ -21,8 +22,7 @@ def test_planner_requires_separate_agent_key_and_model(monkeypatch):
         agent_planner._planner_client()
 
 
-@pytest.mark.asyncio
-async def test_planner_validates_output_and_forces_sensitive_approval(monkeypatch):
+def test_planner_validates_output_and_forces_sensitive_approval(monkeypatch):
     monkeypatch.setenv("AGENT_GROQ_FREE_TIER_CONFIRMED", "true")
     monkeypatch.setenv("AGENT_GROQ_API_KEY", "test-key")
     monkeypatch.setenv("AGENT_GROQ_MODEL", "test-model")
@@ -49,13 +49,12 @@ async def test_planner_validates_output_and_forces_sensitive_approval(monkeypatc
             pass
 
     monkeypatch.setattr(agent_planner, "AsyncOpenAI", FakeAsyncClient)
-    plan = await agent_planner.create_agent_plan("Send an email")
+    plan = asyncio.run(agent_planner.create_agent_plan("Send an email"))
     assert plan.actions[0].kind == ActionKind.SEND_MESSAGE
     assert plan.actions[0].requires_approval is True
 
 
-@pytest.mark.asyncio
-async def test_planner_rejects_private_network_url(monkeypatch):
+def test_planner_rejects_private_network_url(monkeypatch):
     monkeypatch.setenv("AGENT_GROQ_FREE_TIER_CONFIRMED", "true")
     monkeypatch.setenv("AGENT_GROQ_API_KEY", "test-key")
     monkeypatch.setenv("AGENT_GROQ_MODEL", "test-model")
@@ -78,4 +77,4 @@ async def test_planner_rejects_private_network_url(monkeypatch):
 
     monkeypatch.setattr(agent_planner, "AsyncOpenAI", FakeAsyncClient)
     with pytest.raises(agent_planner.PlannerUnavailable):
-        await agent_planner.create_agent_plan("Visit local admin")
+        asyncio.run(agent_planner.create_agent_plan("Visit local admin"))
