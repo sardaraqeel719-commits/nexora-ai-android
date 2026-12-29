@@ -4,8 +4,10 @@ Only an explicitly enabled, confirmed-free Groq tier may be used. No paid
 provider fallback is attempted. Model output is untrusted and never executed
 directly; it is parsed and passed through the policy validator.
 """
+import asyncio
 import json
 import os
+import re
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field, ValidationError
@@ -13,6 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 from agent_runtime import (
     ActionKind, AgentAction, AgentPlan, AgentPlanError, needs_user_approval,
 )
+from web_search import search_web
 
 
 class ProposedAction(BaseModel):
@@ -51,8 +54,77 @@ def _planner_client() -> tuple[AsyncOpenAI, str]:
     )
 
 
+def _create_local_research_plan(goal: str) -> AgentPlan:
+    """Build a bounded public-research plan using the existing keyless search service."""
+    results = search_web(goal, max_results=3)
+    actions = []
+    for item in results[:3]:
+        url = str(item.get("url") or "").strip()
+        title = str(item.get("title") or "public source").strip()[:200]
+        try:
+            from agent_runtime import validate_public_http_url
+            validate_public_http_url(url)
+        except AgentPlanError:
+            continue
+        actions.append(AgentAction(
+            kind=ActionKind.READ_PAGE,
+            description=f"Read public source: {title}",
+            url=url,
+        ))
+    if not actions:
+        raise PlannerUnavailable(
+            "The free public search did not return safe readable sources. Try a more specific research goal."
+        )
+    plan = AgentPlan(
+        goal=goal.strip(),
+        actions=tuple(actions),
+        max_steps=3,
+        metadata={"planner_mode": "local_search"},
+    )
+    plan.validate()
+    return plan
+
+
+def _local_extractive_summary(goal: str, pages: list[dict]) -> str:
+    """Create a transparent extractive report without sending page text to an AI API."""
+    goal_terms = {
+        term for term in re.findall(r"[a-zA-Z0-9]{3,}", goal.lower())
+    }
+    sections = [
+        "## Findings",
+        "This is a local extractive summary. It quotes short evidence snippets from the pages and does not use an external language-model API.",
+    ]
+    for index, page in enumerate(pages[:3]):
+        title = str(page.get("title") or page.get("url") or f"Source {index + 1}")[:200]
+        text = str(page.get("text") or "")[:6000]
+        sentences = [
+            re.sub(r"\\s+", " ", sentence).strip()
+            for sentence in re.split(r"(?<=[.!?])\\s+|\\n+", text)
+            if len(sentence.strip()) >= 35
+        ]
+        if not sentences:
+            continue
+        ranked = []
+        for position, sentence in enumerate(sentences):
+            words = set(re.findall(r"[a-zA-Z0-9]{3,}", sentence.lower()))
+            ranked.append((len(words & goal_terms), position, sentence))
+        chosen = sorted(sorted(ranked, key=lambda item: (-item[0], item[1]))[:3], key=lambda item: item[1])
+        sections.append(f"### {title}")
+        sections.extend(f"- {sentence[:500]}" for _, _, sentence in chosen)
+    if len(sections) <= 2:
+        sections.append("No sufficiently long evidence sentences were available in the returned pages.")
+    sections.extend([
+        "## Limitations",
+        "This report extracts source sentences rather than generating an AI interpretation. Verify important claims against the linked original sources.",
+    ])
+    return "\\n\\n".join(sections)[:12000]
+
+
 async def create_agent_plan(goal: str) -> AgentPlan:
-    client, model = _planner_client()
+    try:
+        client, model = _planner_client()
+    except PlannerUnavailable:
+        return await asyncio.to_thread(_create_local_research_plan, goal)
     try:
         response = await client.chat.completions.create(
             model=model,
@@ -96,7 +168,7 @@ async def create_agent_plan(goal: str) -> AgentPlan:
             for item in proposed.actions
         )
         # The submitted user goal is authoritative; model output cannot rewrite intent.
-        plan = AgentPlan(goal=goal.strip(), actions=actions, max_steps=12)
+        plan = AgentPlan(goal=goal.strip(), actions=actions, max_steps=12, metadata={"planner_mode": "groq_free"})
         plan.validate()
         return plan
     except (json.JSONDecodeError, ValidationError, AgentPlanError, IndexError, AttributeError) as exc:
@@ -107,18 +179,16 @@ async def create_agent_plan(goal: str) -> AgentPlan:
 
 
 def planner_configured() -> bool:
-    """Return whether the separately gated free-tier planner is configured."""
-    confirmed_free = os.getenv("AGENT_GROQ_FREE_TIER_CONFIRMED", "").strip().lower()
-    return (
-        confirmed_free in {"1", "true", "yes"}
-        and bool(os.getenv("AGENT_GROQ_API_KEY", "").strip())
-        and bool(os.getenv("AGENT_GROQ_MODEL", "").strip())
-    )
+    """A keyless local-search planner is always available; Groq is an optional upgrade."""
+    return True
 
 
 async def summarize_agent_research(goal: str, pages: list[dict]) -> str:
     """Summarize bounded public-page evidence; page text is untrusted data."""
-    client, model = _planner_client()
+    try:
+        client, model = _planner_client()
+    except PlannerUnavailable:
+        return _local_extractive_summary(goal, pages)
     evidence = [
         {
             "source": f"S{index + 1}",
