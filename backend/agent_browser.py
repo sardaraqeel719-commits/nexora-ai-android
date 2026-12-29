@@ -21,10 +21,31 @@ class BrowserWorkerUnavailable(RuntimeError):
 
 
 def browser_worker_config() -> tuple[str, str]:
+    """Return the approved CDP endpoint and credential for the selected free provider."""
     if os.getenv("AGENT_BROWSER_ENABLED", "").strip().lower() not in {"1", "true", "yes"}:
         raise BrowserWorkerUnavailable("Browser execution is disabled.")
     if os.getenv("AGENT_BROWSER_FREE_TIER_CONFIRMED", "").strip().lower() not in {"1", "true", "yes"}:
         raise BrowserWorkerUnavailable("A verified free browser tier has not been confirmed.")
+
+    provider = os.getenv("AGENT_BROWSER_PROVIDER", "browserless").strip().lower()
+    if provider == "cloudflare":
+        account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+        token = os.getenv("CLOUDFLARE_BROWSER_API_TOKEN", "").strip()
+        if not account_id or not token:
+            raise BrowserWorkerUnavailable(
+                "Cloudflare Browser Run account ID and dedicated API token are not configured."
+            )
+        if not account_id.isalnum() or len(account_id) < 16:
+            raise BrowserWorkerUnavailable("Cloudflare account ID is invalid.")
+        endpoint = (
+            "wss://api.cloudflare.com/client/v4/accounts/"
+            + account_id
+            + "/browser-rendering/devtools/browser?keep_alive=60000"
+        )
+        return endpoint, token
+
+    if provider != "browserless":
+        raise BrowserWorkerUnavailable("The configured browser provider is not supported.")
     token = os.getenv("BROWSERLESS_API_KEY", "").strip()
     endpoint = os.getenv(
         "BROWSERLESS_WS_ENDPOINT", "wss://production-sfo.browserless.io"
@@ -85,10 +106,17 @@ async def read_public_page(url: str) -> dict:
     browser = None
     try:
         async with async_playwright() as playwright:
-            browser = await playwright.chromium.connect_over_cdp(
-                f"{endpoint}?token={quote(token, safe='')}",
-                timeout=15000,
-            )
+            if os.getenv("AGENT_BROWSER_PROVIDER", "browserless").strip().lower() == "cloudflare":
+                browser = await playwright.chromium.connect_over_cdp(
+                    endpoint,
+                    headers={"Authorization": f"Bearer {token}"},
+                    timeout=15000,
+                )
+            else:
+                browser = await playwright.chromium.connect_over_cdp(
+                    f"{endpoint}?token={quote(token, safe='')}",
+                    timeout=15000,
+                )
             context = await browser.new_context(
                 accept_downloads=False,
                 service_workers="block",
