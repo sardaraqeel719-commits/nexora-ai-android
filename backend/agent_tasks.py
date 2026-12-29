@@ -64,18 +64,25 @@ async def read_browser_page(
     payload: ReadPublicPageRequest,
     user: UserResponse = Depends(get_current_user),
 ):
-    del user  # Authentication is required; the browser has no user login/session.
+    # The authenticated account ID scopes the free browser quota.
     try:
         browser_worker_config()
         await _assert_public_destination(payload.url)
         now = datetime.now(timezone.utc)
-        reserved = firestore_store.reserve_agent_browser_session(
-            user.id,
-            now.strftime("%Y-%m-%d"),
-            now.strftime("%Y-%m"),
-            daily_limit=3,
-            monthly_limit=100,
-        )
+        try:
+            reserved = firestore_store.reserve_agent_browser_session(
+                user.id,
+                now.strftime("%Y-%m-%d"),
+                now.strftime("%Y-%m"),
+                daily_limit=3,
+                monthly_limit=100,
+            )
+        except Exception:
+            logger.exception("Agent browser quota storage failed")
+            raise HTTPException(
+                status_code=503,
+                detail="Browser quota storage is unavailable; no browser session was started.",
+            )
         if not reserved:
             raise HTTPException(
                 status_code=429,
@@ -86,10 +93,8 @@ async def read_browser_page(
         raise HTTPException(status_code=503, detail=str(exc))
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         logger.exception("Safe public-page browser read failed")
-        if "Firestore" in str(exc) or "storage" in str(exc).lower():
-            raise HTTPException(status_code=503, detail="Browser quota storage is unavailable; no browser session was started.")
         raise HTTPException(status_code=400, detail="The page could not be safely read.")
     return {
         **result,
