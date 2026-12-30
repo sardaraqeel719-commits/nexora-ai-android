@@ -71,12 +71,40 @@ class _AuthGateState extends State<AuthGate> {
     try {
       final messaging = FirebaseMessaging.instance;
       await messaging.setAutoInitEnabled(true);
-      await messaging.requestPermission(
+      final permission = await messaging.requestPermission(
         alert: true,
         badge: true,
         sound: true,
         provisional: false,
       );
+      if (permission.authorizationStatus == AuthorizationStatus.denied && mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Turn on notifications'),
+            content: const Text(
+              'Allow notifications from NEXZIN AI so you can receive important updates. '
+              'Enable notifications in Android app settings.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Not now'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.of(dialogContext).pop();
+                  try {
+                    await const MethodChannel('com.nexoraai.app/notifications')
+                        .invokeMethod<void>('openSettings');
+                  } catch (_) {}
+                },
+                child: const Text('Open settings'),
+              ),
+            ],
+          ),
+        );
+      }
     } catch (_) {
       // Permission prompts must not prevent the app from opening.
     }
