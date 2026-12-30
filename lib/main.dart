@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'screens/auth_screen.dart';
@@ -60,7 +61,25 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void initState() {
     super.initState();
+    _requestNotificationPermissionOnLaunch();
     _restoreSession();
+  }
+
+  Future<void> _requestNotificationPermissionOnLaunch() async {
+    // Android 13+ shows the system notification permission dialog when the
+    // app first requests it. Do this at launch, not only after sign-in.
+    try {
+      final messaging = FirebaseMessaging.instance;
+      await messaging.setAutoInitEnabled(true);
+      await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
+    } catch (_) {
+      // Permission prompts must not prevent the app from opening.
+    }
   }
 
   @override
