@@ -61,8 +61,14 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void initState() {
     super.initState();
-    _requestNotificationPermissionOnLaunch();
-    _restoreSession();
+    _initializeApp();
+  }
+
+  Future<void> _initializeApp() async {
+    // Serialize permission setup and session restoration. Running both at
+    // once can race Firebase Messaging token initialization on cold launch.
+    await _requestNotificationPermissionOnLaunch();
+    await _restoreSession();
   }
 
   Future<void> _requestNotificationPermissionOnLaunch() async {
