@@ -52,7 +52,7 @@ class AuthGate extends StatefulWidget {
   State<AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthGateState extends State<AuthGate> {
+class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   final _auth = AuthService();
   bool _checking = true;
   bool _signedIn = false;
@@ -61,7 +61,20 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initializeApp();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _signedIn) {
+      // Retry device registration after the user returns from Android
+      // notification settings or the app resumes from the background.
+      _auth.currentUser().catchError((Object error) {
+        debugPrint('NEXZIN FCM: resume registration retry failed: $error');
+        return null;
+      });
+    }
   }
 
   Future<void> _initializeApp() async {
@@ -118,6 +131,7 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _auth.close();
     super.dispose();
   }
