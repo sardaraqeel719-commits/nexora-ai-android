@@ -159,16 +159,33 @@ class AuthService {
 
   Future<void> _registerDeviceToken() async {
     if (_baseUrl.isEmpty) return;
+    // Enable FCM auto-initialization explicitly so a token is generated on
+    // Android after either email or Google authentication.
     try {
-      final settings = await FirebaseMessaging.instance.requestPermission(
+      await FirebaseMessaging.instance.setAutoInitEnabled(true);
+      await FirebaseMessaging.instance.requestPermission(
         alert: true, badge: true, sound: true,
       );
-      if (settings.authorizationStatus == AuthorizationStatus.denied) return;
-      final deviceToken = await FirebaseMessaging.instance.getToken();
-      if (deviceToken == null || deviceToken.isEmpty) return;
-      await _registerDeviceTokenValue(deviceToken);
+      // Keep the device registered even when notification display permission
+      // is denied. The user can enable notifications later in Android settings.
+      // Registration and notification display permission are separate concerns.
+      for (var attempt = 0; attempt < 4; attempt++) {
+        try {
+          final deviceToken = await FirebaseMessaging.instance.getToken();
+          if (deviceToken != null && deviceToken.isNotEmpty) {
+            await _registerDeviceTokenValue(deviceToken);
+            return;
+          }
+        } catch (_) {
+          // Retry transient FCM initialization and network failures below.
+        }
+        if (attempt < 3) {
+          await Future<void>.delayed(Duration(seconds: 1 << attempt));
+        }
+      }
     } catch (_) {
-      // Push notifications must never block sign-in; token refresh retries later.
+      // Push notifications must never block sign-in. Token refresh and the
+      // next authenticated app start will retry registration.
     }
   }
 
