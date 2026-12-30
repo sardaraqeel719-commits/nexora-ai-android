@@ -60,3 +60,37 @@ def test_fcm_batch_reports_provider_error_codes(monkeypatch):
     assert result["sent"] == 0
     assert result["failed"] == 1
     assert result["failure_reasons"] == {"SENDER_ID_MISMATCH": 1}
+
+
+
+def test_fcm_not_found_token_is_removed_from_registry(monkeypatch):
+    import admin
+
+    class FakeReference:
+        deleted = False
+
+        def delete(self):
+            self.deleted = True
+
+    reference = FakeReference()
+
+    class FakeNotFound(Exception):
+        code = "NOT_FOUND"
+
+    class FakeResponse:
+        success = False
+        exception = FakeNotFound("Requested entity was not found.")
+
+    class FakeResult:
+        success_count = 0
+        failure_count = 1
+        responses = [FakeResponse()]
+
+    monkeypatch.setattr(admin.messaging, "send_each_for_multicast", lambda message: FakeResult())
+    result = _send_fcm_batches([(reference, "expired-device-token")], "Hello", "Test", "admin_broadcast")
+
+    assert result["sent"] == 0
+    assert result["failed"] == 1
+    assert result["stale_tokens_removed"] == 1
+    assert result["failure_reasons"] == {"NOT_FOUND": 1}
+    assert reference.deleted is True
