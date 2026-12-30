@@ -48,11 +48,14 @@ def register_device_token(
 ):
     db = _db()
     token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
-    db.collection("users").document(str(user.id)).collection("devices").document(token_hash).set({
+    device_ref = db.collection("users").document(str(user.id)).collection("devices").document(token_hash)
+    device_ref.set({
         "token": payload.token,
         "updated_at": datetime.now(timezone.utc).isoformat(),
+        "platform": "android",
     }, merge=True)
-    return {"status": "registered"}
+    print(f"FCM_DEVICE_REGISTERED user_id={user.id} token_hash={token_hash[:12]}")
+    return {"status": "registered", "device_id": token_hash[:12]}
 
 
 @router.get("/v1/admin/users")
