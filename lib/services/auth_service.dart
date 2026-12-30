@@ -174,22 +174,22 @@ class AuthService {
     }
     try {
       await FirebaseMessaging.instance.setAutoInitEnabled(true);
-      await FirebaseMessaging.instance.requestPermission(
+      final settings = await FirebaseMessaging.instance.requestPermission(
         alert: true, badge: true, sound: true,
       );
+      debugPrint('NEXZIN FCM: permission status=${settings.authorizationStatus}.');
       for (var attempt = 0; attempt < 6; attempt++) {
         try {
           final deviceToken = await FirebaseMessaging.instance.getToken();
           if (deviceToken != null && deviceToken.isNotEmpty) {
+            debugPrint('NEXZIN FCM: token acquired; registering with backend.');
             await _registerDeviceTokenValue(deviceToken);
-            debugPrint('NEXZIN FCM: device token registered with backend.');
+            debugPrint('NEXZIN FCM: backend confirmed device registration.');
             return;
           }
-          debugPrint('NEXZIN FCM: FCM token not ready (attempt ${attempt + 1}/6).');
+          debugPrint('NEXZIN FCM: token unavailable on attempt ${attempt + 1}/6.');
         } catch (error) {
-          // Keep the failure visible in Android logs instead of silently
-          // presenting a successful login with an unregistered device.
-          debugPrint('NEXZIN FCM: registration attempt ${attempt + 1}/6 failed: $error');
+          debugPrint('NEXZIN FCM: attempt ${attempt + 1}/6 failed: $error');
         }
         if (attempt < 5) {
           await Future<void>.delayed(Duration(seconds: 1 << attempt));
@@ -215,8 +215,9 @@ class AuthService {
       body: jsonEncode({'token': deviceToken}),
     ).timeout(const Duration(seconds: 20));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception('Push notification device registration failed (' + response.statusCode.toString() + ').');
+      throw Exception('Device registration HTTP ${response.statusCode}: ${response.body}');
     }
+    debugPrint('NEXZIN FCM: /v1/devices/token returned ${response.statusCode}.');
   }
 
   Future<List<Map<String, dynamic>>> getAdminUsers() async {
