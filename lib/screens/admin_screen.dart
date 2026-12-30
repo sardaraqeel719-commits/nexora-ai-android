@@ -116,9 +116,9 @@ class _AdminScreenState extends State<AdminScreen> {
           : '';
       final message = devices == 0
           ? 'No registered devices. Reopen NEXZIN AI, allow notifications, and sign in again.'
-          : sent > 0
-              ? 'FCM accepted $sent of $devices devices. Failed: $failed.'
-              : 'Firebase accepted 0 of $devices devices. ${reasonText.isEmpty ? 'Check Firebase project credentials and registered device tokens.' : reasonText}';
+          : failed > 0
+              ? 'FCM accepted $sent of $devices devices. Failed: $failed. ${reasonText.isEmpty ? 'Check Firebase credentials and device tokens.' : reasonText}'
+              : 'FCM accepted the notification for all $devices registered devices.';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (mounted) {

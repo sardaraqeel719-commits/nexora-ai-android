@@ -75,6 +75,20 @@ def admin_list_users(_: UserResponse = Depends(require_admin)):
     return {"users": users, "total": len(users), "limit": 100}
 
 
+def _is_stale_fcm_token_error(error) -> bool:
+    """Recognize FCM responses that mean a stored registration token is no longer valid."""
+    if isinstance(error, messaging.UnregisteredError):
+        return True
+    raw_code = getattr(error, "code", "")
+    code = str(raw_code() if callable(raw_code) else raw_code).strip().lower().replace("_", "-")
+    return code in {
+        "not-found",
+        "notfound",
+        "unregistered",
+        "messaging/registration-token-not-registered",
+    } or code.endswith("/registration-token-not-registered")
+
+
 def _send_fcm_batches(token_documents, title: str, body: str, message_type: str):
     if not token_documents:
         return {"status": "no_registered_devices", "devices": 0, "sent": 0, "failed": 0}
