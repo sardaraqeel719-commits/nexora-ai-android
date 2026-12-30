@@ -77,7 +77,7 @@ def admin_list_users(_: UserResponse = Depends(require_admin)):
 
 def _is_stale_fcm_token_error(error) -> bool:
     """Recognize FCM responses that mean a stored registration token is no longer valid."""
-    if _is_stale_fcm_token_error(error):
+    if isinstance(error, messaging.UnregisteredError):
         return True
     raw_code = getattr(error, "code", "")
     code = str(raw_code() if callable(raw_code) else raw_code).strip().lower().replace("_", "-")
