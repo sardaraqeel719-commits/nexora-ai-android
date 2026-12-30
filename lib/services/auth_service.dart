@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -18,8 +19,17 @@ class AuthService {
         ),
         _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance {
     _messagingTokenSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(
-      (token) => _registerDeviceTokenValue(token),
-      onError: (_) {},
+      (token) async {
+        try {
+          await _registerDeviceTokenValue(token);
+          debugPrint('NEXZIN FCM: refreshed device token registered.');
+        } catch (error) {
+          debugPrint('NEXZIN FCM: refreshed token registration failed: $error');
+        }
+      },
+      onError: (Object error) {
+        debugPrint('NEXZIN FCM: token refresh stream error: $error');
+      },
     );
   }
 
@@ -158,36 +168,39 @@ class AuthService {
   }
 
   Future<void> _registerDeviceToken() async {
-    if (_baseUrl.isEmpty) return;
-    // Enable FCM auto-initialization explicitly so a token is generated on
-    // Android after either email or Google authentication.
+    if (_baseUrl.isEmpty) {
+      debugPrint('NEXZIN FCM: API_BASE_URL is empty; cannot register device.');
+      return;
+    }
     try {
       await FirebaseMessaging.instance.setAutoInitEnabled(true);
       await FirebaseMessaging.instance.requestPermission(
         alert: true, badge: true, sound: true,
       );
-      // Keep the device registered even when notification display permission
-      // is denied. The user can enable notifications later in Android settings.
-      // Registration and notification display permission are separate concerns.
-      for (var attempt = 0; attempt < 4; attempt++) {
+      for (var attempt = 0; attempt < 6; attempt++) {
         try {
           final deviceToken = await FirebaseMessaging.instance.getToken();
           if (deviceToken != null && deviceToken.isNotEmpty) {
             await _registerDeviceTokenValue(deviceToken);
+            debugPrint('NEXZIN FCM: device token registered with backend.');
             return;
           }
-        } catch (_) {
-          // Retry transient FCM initialization and network failures below.
+          debugPrint('NEXZIN FCM: FCM token not ready (attempt ${attempt + 1}/6).');
+        } catch (error) {
+          // Keep the failure visible in Android logs instead of silently
+          // presenting a successful login with an unregistered device.
+          debugPrint('NEXZIN FCM: registration attempt ${attempt + 1}/6 failed: $error');
         }
-        if (attempt < 3) {
+        if (attempt < 5) {
           await Future<void>.delayed(Duration(seconds: 1 << attempt));
         }
       }
-    } catch (_) {
-      // Push notifications must never block sign-in. Token refresh and the
-      // next authenticated app start will retry registration.
+      debugPrint('NEXZIN FCM: device registration exhausted all retries.');
+    } catch (error) {
+      debugPrint('NEXZIN FCM: could not initialize messaging: $error');
     }
   }
+
 
   Future<void> _registerDeviceTokenValue(String deviceToken) async {
     if (_baseUrl.isEmpty || deviceToken.isEmpty) return;
