@@ -282,14 +282,19 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     if (_isListening) {
-      await _speech.stop();
+      // Stop explicitly before sending so a late speech callback or pending
+      // restart cannot repopulate the composer with text that was just sent.
       if (mounted) setState(() => _isListening = false);
+      _voiceRestartTimer?.cancel();
+      _voicePrefix = '';
+      await _speech.stop();
     }
     _conversationId ??= DateTime.now().microsecondsSinceEpoch.toString();
     setState(() {
       _messages.add(_ChatMessage(text: prompt, isUser: true));
       _messages.add(const _ChatMessage(text: '', isUser: false));
       _controller.clear();
+      _voicePrefix = '';
       _isSending = true;
     });
     await _saveMessages();
@@ -829,6 +834,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     controller: _controller,
                     minLines: 1,
                     maxLines: 4,
+                    readOnly: _isSending,
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _sendMessage(),
                     decoration: InputDecoration(
