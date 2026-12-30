@@ -46,6 +46,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isSending = false;
   bool _isListening = false;
   String _voicePrefix = '';
+  Timer? _voiceRestartTimer;
   bool _isLoading = true;
   String? _usageLabel;
   bool _searchingWeb = false;
@@ -93,6 +94,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _streamUpdateTimer?.cancel();
+    _voiceRestartTimer?.cancel();
     _controller.dispose();
     _scrollController.dispose();
     _speech.stop();
@@ -424,25 +426,33 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _toggleListening() async {
     if (_isListening) {
+      // Mark the user's explicit stop before stopping the platform recognizer,
+      // so its final status callback cannot restart the microphone.
+      setState(() => _isListening = false);
+      _voiceRestartTimer?.cancel();
       await _speech.stop();
-      if (mounted) setState(() => _isListening = false);
+      _voicePrefix = _controller.text.trim();
       return;
     }
     try {
-      // Keep any text already in the composer and preserve the recognized draft
-      // when Android's speech service ends a recognition session automatically.
       _voicePrefix = _controller.text.trim();
       final available = await _speech.initialize(
         onStatus: (status) {
-          if ((status == 'done' || status == 'notListening') && mounted) {
-            // Recognition may stop after a pause or an OS timeout. Never clear
-            // the draft; the user can review it and press Send manually.
-            setState(() => _isListening = false);
+          if (!mounted || !_isListening) return;
+          if (status == 'done' || status == 'notListening') {
+            // Android speech services often end one recognition segment after
+            // a pause. Preserve the transcript and open another segment until
+            // the user taps the microphone button to stop.
+            _voicePrefix = _controller.text.trim();
+            _scheduleVoiceRestart();
           }
         },
         onError: (_) {
-          // Keep all recognized words in the message field after an error.
-          if (mounted) setState(() => _isListening = false);
+          if (!mounted || !_isListening) return;
+          // Keep the accumulated words and recover from transient recognizer
+          // interruptions without sending or clearing the user's draft.
+          _voicePrefix = _controller.text.trim();
+          _scheduleVoiceRestart();
         },
       );
       if (!available) {
@@ -453,33 +463,54 @@ class _ChatScreenState extends State<ChatScreen> {
         }
         return;
       }
-      await _speech.listen(
-        onResult: (result) {
-          if (!mounted) return;
-          setState(() {
-            final recognized = result.recognizedWords.trim();
-            _controller.text = [
-              if (_voicePrefix.isNotEmpty) _voicePrefix,
-              if (recognized.isNotEmpty) recognized,
-            ].join(' ');
-            _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
-          });
-        },
-        listenOptions: stt.SpeechListenOptions(
-          // Give the user plenty of time; sending always remains a separate action.
-          listenFor: const Duration(minutes: 5),
-          pauseFor: const Duration(seconds: 30),
-        ),
-      );
-      if (mounted) setState(() => _isListening = true);
+      if (!mounted) return;
+      setState(() => _isListening = true);
+      await _startVoiceRecognitionSegment();
     } catch (_) {
       if (mounted) {
         setState(() => _isListening = false);
+        _voiceRestartTimer?.cancel();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not start voice input. Please check microphone permission.')),
         );
       }
     }
+  }
+
+  Future<void> _startVoiceRecognitionSegment() async {
+    if (!mounted || !_isListening) return;
+    await _speech.listen(
+      onResult: (result) {
+        if (!mounted || !_isListening) return;
+        setState(() {
+          final recognized = result.recognizedWords.trim();
+          _controller.text = [
+            if (_voicePrefix.isNotEmpty) _voicePrefix,
+            if (recognized.isNotEmpty) recognized,
+          ].join(' ');
+          _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
+        });
+      },
+      listenOptions: stt.SpeechListenOptions(
+        listenFor: const Duration(minutes: 5),
+        pauseFor: const Duration(seconds: 30),
+      ),
+    );
+  }
+
+  void _scheduleVoiceRestart() {
+    _voiceRestartTimer?.cancel();
+    _voiceRestartTimer = Timer(const Duration(milliseconds: 650), () async {
+      if (!mounted || !_isListening) return;
+      try {
+        await _startVoiceRecognitionSegment();
+      } catch (_) {
+        if (mounted && _isListening) {
+          _voicePrefix = _controller.text.trim();
+          _scheduleVoiceRestart();
+        }
+      }
+    });
   }
 
   Future<void> _speak(String text) async {
