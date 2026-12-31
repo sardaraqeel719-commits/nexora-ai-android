@@ -110,7 +110,19 @@ def _send_fcm_batches(token_documents, title: str, body: str, message_type: str)
                     error = response.exception
                     code = str(getattr(error, "code", None) or type(error).__name__ or "unknown")
                     failure_reasons[code] = failure_reasons.get(code, 0) + 1
-                    if isinstance(error, messaging.UnregisteredError):
+                    normalized_code = code.strip().upper()
+                    # FCM can surface invalid/stale registration tokens as
+                    # UnregisteredError, NOT_FOUND, or the canonical provider
+                    # error string depending on SDK/API version.
+                    if (
+                        isinstance(error, messaging.UnregisteredError)
+                        or normalized_code in {
+                            "NOT_FOUND",
+                            "UNREGISTERED",
+                            "MESSAGING/REGISTRATION-TOKEN-NOT-REGISTERED",
+                        }
+                        or "REGISTRATION-TOKEN-NOT-REGISTERED" in normalized_code
+                    ):
                         stale_refs.append(batch_docs[index][0])
         except Exception as error:
             failed += len(batch_tokens)
