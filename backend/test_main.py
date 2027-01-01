@@ -607,6 +607,65 @@ def test_chat_stream_emits_incremental_markdown_tokens(monkeypatch, tmp_path):
     assert '"type": "done"' in response.text
 
 
+def test_chat_stream_recovers_when_provider_stream_is_empty(monkeypatch, tmp_path):
+    class EmptyStream:
+        def __aiter__(self):
+            async def generate():
+                if False:
+                    yield None
+            return generate()
+
+    class FakeCompletions:
+        def __init__(self):
+            self.calls = 0
+
+        async def create(self, **kwargs):
+            self.calls += 1
+            if kwargs["stream"] is True:
+                return EmptyStream()
+            assert kwargs["stream"] is False
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(content="Recovered assistant reply")
+                    )
+                ]
+            )
+
+    completions = FakeCompletions()
+
+    class FakeChat:
+        pass
+
+    class FakeClient:
+        pass
+
+    fake_chat = FakeChat()
+    fake_chat.completions = completions
+    fake_client = FakeClient()
+    fake_client.chat = fake_chat
+
+    monkeypatch.setattr(main, "client", fake_client)
+    monkeypatch.setattr(main, "groq_client", None)
+    monkeypatch.setattr(main, "MODEL", "test-model")
+    monkeypatch.setattr(main, "search_web", lambda query, max_results: [])
+
+    with TestClient(main.app) as client:
+        headers = _verified_chat_user(client, monkeypatch, tmp_path)
+        response = client.post(
+            "/v1/chat/stream",
+            json={"messages": [{"role": "user", "content": "Explain gravity"}]},
+            headers=headers,
+        )
+
+    assert response.status_code == 200
+    assert response.text.count('"type": "delta"') == 1
+    assert "Recovered assistant reply" in response.text
+    assert '"type": "done"' in response.text
+    assert '"type": "error"' not in response.text
+    assert completions.calls == 2
+
+
 
 def test_default_chat_style_is_short_unless_detail_is_requested():
     assert not main._is_explicit_detail_request("What is photosynthesis?")
