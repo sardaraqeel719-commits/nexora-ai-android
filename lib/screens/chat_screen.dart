@@ -53,6 +53,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isLoading = true;
   String? _usageLabel;
   bool _searchingWeb = false;
+  bool _generatingImage = false;
   bool _isPickingDocument = false;
   Uint8List? _attachedImageBytes;
   String? _attachedImageName;
@@ -332,19 +333,24 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _generateImageInChat(String prompt) async {
-    final bytes = await _service.generateImage(prompt: prompt);
-    if (!mounted) return;
-    setState(() {
-      _searchingWeb = false;
-      if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
-        _messages[_messages.length - 1] = _ChatMessage(
-          text: 'Here is the image you requested.',
-          isUser: false,
-          imageBytes: bytes,
-        );
-      }
-    });
-    await _saveMessages();
+    if (mounted) setState(() => _generatingImage = true);
+    try {
+      final bytes = await _service.generateImage(prompt: prompt);
+      if (!mounted) return;
+      setState(() {
+        _searchingWeb = false;
+        if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
+          _messages[_messages.length - 1] = _ChatMessage(
+            text: 'Here is the image you requested.',
+            isUser: false,
+            imageBytes: bytes,
+          );
+        }
+      });
+      await _saveMessages();
+    } finally {
+      if (mounted) setState(() => _generatingImage = false);
+    }
   }
 
   Future<void> _showGeneratedImage(Uint8List bytes) async {
@@ -777,7 +783,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             padding: EdgeInsets.fromLTRB(8, 12, 8, 16),
                             child: Align(
                               alignment: Alignment.centerLeft,
-                              child: _ThinkingIndicator(searchingWeb: _searchingWeb),
+                              child: _ThinkingIndicator(searchingWeb: _searchingWeb, generatingImage: _generatingImage),
                             ),
                           );
                         }
@@ -1081,9 +1087,10 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 class _ThinkingIndicator extends StatefulWidget {
-  const _ThinkingIndicator({this.searchingWeb = false});
+  const _ThinkingIndicator({this.searchingWeb = false, this.generatingImage = false});
 
   final bool searchingWeb;
+  final bool generatingImage;
 
   @override
   State<_ThinkingIndicator> createState() => _ThinkingIndicatorState();
@@ -1147,7 +1154,9 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator>
           ),
           const SizedBox(height: 7),
           Text(
-            widget.searchingWeb ? 'Searching websites...' : 'Thinking...',
+            widget.generatingImage
+                ? 'Creating your image...'
+                : (widget.searchingWeb ? 'Searching websites...' : 'Thinking...'),
             style: TextStyle(
               color: Colors.white70,
               fontSize: 13,
