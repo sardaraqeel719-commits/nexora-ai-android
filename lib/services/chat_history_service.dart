@@ -135,7 +135,7 @@ class ChatHistoryService {
 
   static Future<void> saveConversation({
     required String id,
-    required List<Map<String, String>> messages,
+    required List<Map<String, dynamic>> messages,
   }) async {
     if (messages.isEmpty) return;
     final conversations = await _readLocal();
@@ -143,7 +143,7 @@ class ChatHistoryService {
       (message) => message['role'] == 'user',
       orElse: () => const {'content': 'New conversation'},
     );
-    final rawTitle = firstUserMessage['content'] ?? 'New conversation';
+    final rawTitle = firstUserMessage['content']?.toString() ?? 'New conversation';
     final title = rawTitle.length > 48
         ? '${rawTitle.substring(0, 48)}…'
         : rawTitle;
@@ -176,7 +176,13 @@ class ChatHistoryService {
             body: jsonEncode({
               'title': title,
               'updated_at': updatedAt,
-              'messages': messages,
+              'messages': messages.map((message) {
+                // Generated image bytes stay in local chat history; do not send
+                // multi-megabyte base64 payloads to the text conversation API.
+                final remoteMessage = Map<String, dynamic>.from(message)
+                  ..remove('image_base64');
+                return remoteMessage;
+              }).toList(),
             }),
           )
           .timeout(const Duration(seconds: 15));
