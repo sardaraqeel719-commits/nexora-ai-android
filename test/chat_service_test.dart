@@ -49,6 +49,34 @@ void main() {
     });
 
 
+    test('generates an image through the authenticated chat image endpoint', () async {
+      final image = base64Encode([1, 2, 3, 4]);
+      final client = _FakeClient(
+        200,
+        jsonEncode({'image_base64': image, 'model': 'FLUX.2 Klein 9B'}),
+      );
+      final service = ChatService(
+        client: client,
+        baseUrl: 'https://api.example.test/',
+        tokenProvider: () async => 'image-session-token',
+      );
+
+      final bytes = await service.generateImage(
+        prompt: 'Create a cinematic picture of a mountain lake',
+      );
+
+      expect(bytes, [1, 2, 3, 4]);
+      expect(client.lastRequest?.url.toString(),
+          'https://api.example.test/v1/images/generate');
+      expect(client.lastRequest?.headers['Authorization'],
+          'Bearer image-session-token');
+      expect(
+        jsonDecode((client.lastRequest as http.Request).body),
+        {'prompt': 'Create a cinematic picture of a mountain lake'},
+      );
+      service.close();
+    });
+
     test('submits authenticated like and dislike feedback', () async {
       for (final rating in ['like', 'dislike']) {
         final client = _FakeClient(200, jsonEncode({'status': 'recorded'}));
