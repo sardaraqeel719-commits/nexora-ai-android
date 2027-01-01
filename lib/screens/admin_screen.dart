@@ -248,7 +248,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   const SizedBox(height: 5),
                   const Text('Signed in as sardaraqeel701@gmail.com', style: TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(height: 16),
-                  Text('${_users.length} registered users (up to 100 shown)', style: const TextStyle(color: _adminAccent, fontSize: 18, fontWeight: FontWeight.w700)),
+                  Text('${_users.length} registered users (all users shown)', style: const TextStyle(color: _adminAccent, fontSize: 18, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
