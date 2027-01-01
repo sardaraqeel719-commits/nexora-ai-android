@@ -62,7 +62,7 @@ def register_device_token(
 def admin_list_users(_: UserResponse = Depends(require_admin)):
     db = _db()
     users = []
-    for document in db.collection("users").limit(100).stream():
+    for document in db.collection("users").stream():
         profile = document.to_dict() or {}
         email = str(profile.get("email") or "").strip()
         if not email:
@@ -75,7 +75,7 @@ def admin_list_users(_: UserResponse = Depends(require_admin)):
             "created_at": profile.get("created_at"),
         })
     users.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
-    return {"users": users, "total": len(users), "limit": 100}
+    return {"users": users, "total": len(users), "limit": None}
 
 
 def _send_fcm_batches(token_documents, title: str, body: str, message_type: str):
