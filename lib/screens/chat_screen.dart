@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -41,6 +42,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scrollController = ScrollController();
   final _service = ChatService();
   static const MethodChannel _ttsChannel = MethodChannel('com.nexoraai.app/tts');
+  static const MethodChannel _galleryChannel = MethodChannel('com.nexoraai.app/gallery');
   final stt.SpeechToText _speech = stt.SpeechToText();
   final List<_ChatMessage> _messages = [];
   late String? _conversationId = widget.conversationId;
@@ -84,11 +86,23 @@ class _ChatScreenState extends State<ChatScreen> {
           ..addAll(savedMessages.map((message) => _ChatMessage(
                 text: message['content'] as String? ?? '',
                 isUser: message['role'] == 'user',
+                imageBytes: message['image_base64'] is String
+                    ? _decodeStoredImage(message['image_base64'] as String)
+                    : null,
               )));
         _isLoading = false;
       });
     } else if (mounted) {
       setState(() => _isLoading = false);
+    }
+  }
+
+  Uint8List? _decodeStoredImage(String encoded) {
+    try {
+      if (encoded.isEmpty || encoded.length > 8 * 1024 * 1024) return null;
+      return base64Decode(encoded);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -109,9 +123,11 @@ class _ChatScreenState extends State<ChatScreen> {
     if (id == null) return;
     final messages = _messages
         .where((message) => !message.isError && message.text.trim().isNotEmpty)
-        .map((message) => <String, String>{
+        .map((message) => <String, dynamic>{
               'role': message.isUser ? 'user' : 'assistant',
               'content': message.text,
+              if (message.imageBytes != null)
+                'image_base64': base64Encode(message.imageBytes!),
             })
         .toList(growable: false);
     await ChatHistoryService.saveConversation(id: id, messages: messages);
@@ -302,6 +318,108 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  bool _isImageGenerationRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    final hasImageWord = RegExp(
+      r'\b(image|picture|photo|wallpaper|illustration|artwork|poster|logo)\b|تصویر|تصویری|پکچر|تصوير|فوٹو',
+      caseSensitive: false,
+    ).hasMatch(value);
+    final hasCreateAction = RegExp(
+      r'\b(generate|create|draw|make|design|paint|produce)\b|\b(bana|banao|banado|banado|bana\s+do|bana\s+de|bana\s+kar|tayyar\s+kar)\b|بناؤ|بناؤ|بنائیں|بنا\s*دو|تیار\s*کرو|تیار\s*کریں',
+      caseSensitive: false,
+    ).hasMatch(value);
+    return hasImageWord && hasCreateAction;
+  }
+
+  Future<void> _generateImageInChat(String prompt) async {
+    final bytes = await _service.generateImage(prompt: prompt);
+    if (!mounted) return;
+    setState(() {
+      _searchingWeb = false;
+      if (_messages.isNotEmpty && !_messages.last.isUser && !_messages.last.isError) {
+        _messages[_messages.length - 1] = _ChatMessage(
+          text: 'Here is the image you requested.',
+          isUser: false,
+          imageBytes: bytes,
+        );
+      }
+    });
+    await _saveMessages();
+  }
+
+  Future<void> _showGeneratedImage(Uint8List bytes) async {
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: const Color(0xFF101B30),
+        insetPadding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                tooltip: 'Close image',
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
+              ),
+            ),
+            Flexible(
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 5,
+                child: Image.memory(bytes, fit: BoxFit.contain),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => _downloadChatImage(bytes),
+                  icon: const Icon(Icons.download_rounded),
+                  label: const Text('Download Image'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _downloadChatImage(Uint8List bytes) async {
+    final isJpeg = bytes.length >= 3 &&
+        bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+    final extension = isJpeg ? 'jpg' : 'png';
+    final mimeType = isJpeg ? 'image/jpeg' : 'image/png';
+    try {
+      await _galleryChannel.invokeMethod<String>('saveImage', {
+        'bytes': bytes,
+        'mimeType': mimeType,
+        'fileName': 'NEXORA_AI_CHAT_${DateTime.now().millisecondsSinceEpoch}.$extension',
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Image saved to Gallery / Pictures/NEXORA AI.')),
+        );
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message ?? 'Could not save the image.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save the image. Please try again.')),
+        );
+      }
+    }
+  }
+
   Future<void> _sendMessage() async {
     final typedPrompt = _controller.text.trim();
     final prompt = typedPrompt.isEmpty && _attachedDocumentText != null
@@ -356,6 +474,10 @@ class _ChatScreenState extends State<ChatScreen> {
           _attachedImageMime = null;
         });
         await _saveMessages();
+        return;
+      }
+      if (_isImageGenerationRequest(prompt)) {
+        await _generateImageInChat(prompt);
         return;
       }
       final history = _messages
@@ -700,6 +822,43 @@ class _ChatScreenState extends State<ChatScreen> {
                                       code: const TextStyle(color: Color(0xFFFFD68A), backgroundColor: Color(0xFF0B1425), fontSize: 13),
                                     ),
                                   ),
+                                if (message.imageBytes != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: GestureDetector(
+                                      onTap: () => _showGeneratedImage(message.imageBytes!),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Stack(
+                                          alignment: Alignment.bottomRight,
+                                          children: [
+                                            Image.memory(
+                                              message.imageBytes!,
+                                              width: MediaQuery.sizeOf(context).width * 0.68,
+                                              fit: BoxFit.contain,
+                                              gaplessPlayback: true,
+                                            ),
+                                            Container(
+                                              margin: const EdgeInsets.all(8),
+                                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                                              decoration: BoxDecoration(
+                                                color: Colors.black.withValues(alpha: 0.72),
+                                                borderRadius: BorderRadius.circular(20),
+                                              ),
+                                              child: const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(Icons.open_in_full, size: 14, color: Colors.white),
+                                                  SizedBox(width: 5),
+                                                  Text('View & Download', style: TextStyle(color: Colors.white, fontSize: 11)),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 if (!message.isUser && !message.isError && message.text.trim().isNotEmpty && !widget.preserveToolLayout)
                                   Wrap(
                                     alignment: WrapAlignment.end,
@@ -1006,9 +1165,11 @@ class _ChatMessage {
     required this.text,
     required this.isUser,
     this.isError = false,
+    this.imageBytes,
   });
 
   final String text;
   final bool isUser;
   final bool isError;
+  final Uint8List? imageBytes;
 }
