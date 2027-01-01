@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'screens/auth_screen.dart';
@@ -15,9 +16,60 @@ import 'screens/deep_research_screen.dart';
 import 'screens/image_generation_screen.dart';
 import 'screens/agent_workspace_screen.dart';
 
+final FlutterLocalNotificationsPlugin _localNotifications =
+    FlutterLocalNotificationsPlugin();
+
+const AndroidNotificationChannel _notificationChannel =
+    AndroidNotificationChannel(
+  'nexzin_updates',
+  'NEXZIN AI updates',
+  description: 'Important updates and notifications from NEXZIN AI',
+  importance: Importance.max,
+  playSound: true,
+);
+
+Future<void> _initializePushNotifications() async {
+  const initializationSettings = InitializationSettings(
+    android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+  );
+  await _localNotifications.initialize(initializationSettings);
+  await _localNotifications
+      .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(_notificationChannel);
+
+  FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
+    final title = message.notification?.title ??
+        message.data['title']?.toString() ??
+        'NEXZIN AI';
+    final body = message.notification?.body ??
+        message.data['body']?.toString() ??
+        '';
+    if (body.trim().isEmpty) return;
+    await _localNotifications.show(
+      message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch,
+      title,
+      body,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'nexzin_updates',
+          'NEXZIN AI updates',
+          channelDescription:
+              'Important updates and notifications from NEXZIN AI',
+          importance: Importance.max,
+          priority: Priority.high,
+          playSound: true,
+          icon: '@mipmap/ic_launcher',
+        ),
+      ),
+    );
+  });
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  await _initializePushNotifications();
   runApp(const NexoraApp());
 }
 
