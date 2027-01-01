@@ -191,7 +191,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ]),
                 ),
                 const SizedBox(height: 18),
-                if (const {'sardaraqeel701@gmail.com', 'sardaraqeel719@gmail.com'}.contains((email ?? '').trim().toLowerCase()))
+                if (const {'sardaraqeel701@gmail.com', 'sardaraqeel719@gmail.com', 'abdulwahabquraishi01@gmail.com'}.contains((email ?? '').trim().toLowerCase()))
                   _item(Icons.admin_panel_settings_outlined, 'Admin Panel',
                       'Private administrator controls', () => _open(const AdminScreen())),
                 _section('ACCOUNT'),
