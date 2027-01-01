@@ -18,7 +18,8 @@ android {
         versionName = flutter.versionName
     }
 
-    // Use the standard Android debug keystore prepared by CI or the local Android SDK.
+    // Debug signing is reserved for CI/development. Release signing credentials
+    // are injected only through protected CI environment variables.
     signingConfigs {
         getByName("debug") {
             storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
@@ -26,11 +27,32 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        create("release") {
+            val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            storeFile = releaseKeystorePath?.let { file(it) }
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        }
     }
 
     buildTypes {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("debug")
+        }
+        getByName("release") {
+            val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            if (
+                !releaseKeystorePath.isNullOrBlank() &&
+                !releaseStorePassword.isNullOrBlank() &&
+                !releaseKeyAlias.isNullOrBlank() &&
+                !releaseKeyPassword.isNullOrBlank()
+            ) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
