@@ -12,7 +12,7 @@ import firestore_store
 from auth import UserResponse, get_current_user
 
 router = APIRouter(tags=["admin"])
-ADMIN_EMAILS = {email.strip().lower() for email in os.getenv("NEXORA_ADMIN_EMAILS", "sardaraqeel701@gmail.com,sardaraqeel719@gmail.com").split(",") if email.strip()}
+ADMIN_EMAILS = {email.strip().lower() for email in os.getenv("NEXORA_ADMIN_EMAILS", "sardaraqeel701@gmail.com,sardaraqeel719@gmail.com,abdulwahabquraishi01@gmail.com").split(",") if email.strip()}
 ADMIN_EMAIL = os.getenv("NEXORA_ADMIN_EMAIL", "").strip().lower()
 
 
