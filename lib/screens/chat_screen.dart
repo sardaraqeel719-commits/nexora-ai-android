@@ -322,14 +322,18 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isImageGenerationRequest(String prompt) {
     final value = prompt.toLowerCase();
     final hasImageWord = RegExp(
-      r'\b(image|picture|pic|photo|wallpaper|illustration|artwork|poster|logo)\b|\b(tasveer|tasvir|tasweer)\b|تصویر|تصویری|پکچر|تصوير|فوٹو|पिक्चर|तस्वीर|फोटो|चित्र|इमेज',
+      r'\b(image|picture|pic|photo|wallpaper|illustration|artwork|poster|logo|drawing|sketch|painting|portrait|thumbnail|banner|cover art)\b|\b(tasveer|tasvir|tasweer)\b|تصویر|تصویری|پکچر|تصوير|فوٹو|خاکہ|پینٹنگ|پورٹریٹ|पिक्चर|तस्वीर|फोटो|चित्र|रेखाचित्र|इमेज',
       caseSensitive: false,
     ).hasMatch(value);
     final hasCreateAction = RegExp(
-      r'\b(generate|create|draw|make|design|paint|produce)\b|\b(bana|banao|banado|banana|banaane|bana\s+do|bana\s+de|bana\s+ke|bana\s+kar|tayyar\s+kar)\b|بناؤ|بناؤ|بنائیں|بنانا|بنانے|بنادو|بنا\s*دو|بنا\s*دیں|تیار\s*کرو|تیار\s*کریں|बना|बनाओ|बनाना|बनाने|बनादो|बना\s*दो|बनाके|बनाएं|तैयार\s*करो|ड्रॉ',
+      r'\b(generate|create|draw|make|design|paint|produce|sketch)\b|\b(bana|banao|banado|banana|banaane|bana\s+do|bana\s+de|bana\s+ke|bana\s+kar|tayyar\s+kar)\b|بناؤ|بناؤ|بنائیں|بنانا|بنانے|بنادو|بنا\s*دو|بنا\s*دیں|تیار\s*کرو|تیار\s*کریں|बना|बनाओ|बनाना|बनाने|बनादो|बना\s*दो|बनाके|बनाएं|तैयार\s*करो|ड्रॉ',
       caseSensitive: false,
     ).hasMatch(value);
-    return hasImageWord && hasCreateAction;
+    final isDirectDrawingRequest = RegExp(
+      r'\b(draw|sketch|paint)\b|\b(drawing|sketch|painting)\b',
+      caseSensitive: false,
+    ).hasMatch(value);
+    return (hasImageWord && hasCreateAction) || isDirectDrawingRequest;
   }
 
   Future<void> _generateImageInChat(String prompt) async {
