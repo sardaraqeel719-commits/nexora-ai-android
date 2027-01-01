@@ -107,7 +107,30 @@ class ChatHistoryService {
               final previous = merged[id];
               final oldTime = previous?['updatedAt'] as int? ?? 0;
               final newTime = item['updatedAt'] as int? ?? 0;
-              if (previous == null || newTime >= oldTime) merged[id] = item;
+              if (previous == null || newTime >= oldTime) {
+                // The server stores text conversation history only. Preserve
+                // locally cached generated images when refreshing its messages.
+                final localMessages = previous?['messages'];
+                final remoteMessages = item['messages'];
+                if (localMessages is List && remoteMessages is List) {
+                  final count = localMessages.length < remoteMessages.length
+                      ? localMessages.length
+                      : remoteMessages.length;
+                  for (var index = 0; index < count; index++) {
+                    final localMessage = localMessages[index];
+                    final remoteMessage = remoteMessages[index];
+                    if (localMessage is Map &&
+                        remoteMessage is Map &&
+                        localMessage['role'] == remoteMessage['role'] &&
+                        localMessage['content'] == remoteMessage['content'] &&
+                        localMessage['image_base64'] is String &&
+                        !remoteMessage.containsKey('image_base64')) {
+                      remoteMessage['image_base64'] = localMessage['image_base64'];
+                    }
+                  }
+                }
+                merged[id] = item;
+              }
             }
           }
           final result = merged.values.toList()
