@@ -636,12 +636,37 @@ async def chat_stream(
                 max_tokens=response_token_limit,
                 stream=True,
             )
+            streamed_text = []
             async for chunk in stream:
                 if not chunk.choices:
                     continue
                 delta = chunk.choices[0].delta.content
                 if isinstance(delta, str) and delta:
+                    streamed_text.append(delta)
                     yield "data: " + json.dumps({"type": "delta", "text": delta}, ensure_ascii=False) + "\n\n"
+
+            # Some upstream providers occasionally close a successful stream
+            # without sending any text. Recover once with a normal completion
+            # instead of returning an empty assistant message to the app.
+            if not streamed_text:
+                fallback = await client.chat.completions.create(
+                    model=active_model,
+                    messages=[{"role": "system", "content": stream_instructions}, *conversation],
+                    max_tokens=response_token_limit,
+                    stream=False,
+                )
+                fallback_text = ""
+                if fallback.choices:
+                    content = fallback.choices[0].message.content
+                    if isinstance(content, str):
+                        fallback_text = content.strip()
+                if not fallback_text:
+                    raise RuntimeError("The AI provider returned an empty response twice.")
+                yield "data: " + json.dumps(
+                    {"type": "delta", "text": fallback_text},
+                    ensure_ascii=False,
+                ) + "\n\n"
+
             completed = True
             yield "data: " + json.dumps({
                 "type": "done",
