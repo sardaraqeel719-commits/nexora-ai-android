@@ -123,6 +123,39 @@ class ChatService {
   Future<Map<String, dynamic>> extractPdf(String filename, Uint8List bytes) =>
       extractDocument(filename, bytes);
 
+  Future<Uint8List> generateImage({required String prompt}) async {
+    final normalized = prompt.trim();
+    if (normalized.length < 3 || normalized.length > 1000) {
+      throw Exception('Image prompts must be between 3 and 1,000 characters.');
+    }
+    final token = await _requireToken();
+    final response = await _client
+        .post(
+          _endpoint('/v1/images/generate'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({'prompt': normalized}),
+        )
+        .timeout(const Duration(seconds: 110));
+    final data = _decode(response);
+    final encodedImage = data['image_base64'];
+    if (encodedImage is! String || encodedImage.isEmpty) {
+      throw Exception('The image service returned an invalid image.');
+    }
+    try {
+      final bytes = base64Decode(encodedImage);
+      if (bytes.isEmpty || bytes.length > 8 * 1024 * 1024) {
+        throw Exception('The generated image is empty or too large.');
+      }
+      return bytes;
+    } on FormatException {
+      throw Exception('The image service returned invalid image data.');
+    }
+  }
+
   Future<String> understandImage({
     required Uint8List bytes,
     required String mimeType,
