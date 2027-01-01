@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../services/chat_history_service.dart';
@@ -224,6 +225,42 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     } finally {
       if (mounted) setState(() => _isPickingDocument = false);
+    }
+  }
+
+  Future<void> _captureCameraImage() async {
+    if (_isPickingDocument || _isSending || widget.previewOnly) return;
+    try {
+      final captured = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+        maxWidth: 2048,
+        maxHeight: 2048,
+      );
+      if (captured == null) return;
+      final bytes = await captured.readAsBytes();
+      if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) {
+        throw Exception('The captured image is empty or larger than 4 MB.');
+      }
+      final name = captured.name.isNotEmpty ? captured.name : 'camera_photo.jpg';
+      if (mounted) {
+        setState(() {
+          _attachedImageBytes = bytes;
+          _attachedImageName = name;
+          _attachedImageMime = 'image/jpeg';
+          _attachedDocumentName = null;
+          _attachedDocumentText = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Photo captured and attached. Tap Send to continue.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
     }
   }
 
@@ -781,12 +818,12 @@ class _ChatScreenState extends State<ChatScreen> {
                         itemBuilder: (context) => [
                           PopupMenuItem<String>(
                             value: 'camera',
-                            enabled: false,
+                            onTap: _isPickingDocument ? null : _captureCameraImage,
                             child: Row(
                               children: [
                                 Icon(Icons.camera_alt_outlined, size: 20),
                                 SizedBox(width: 10),
-                                Text('Camera (Coming soon)'),
+                                Text('Camera'),
                               ],
                             ),
                           ),
