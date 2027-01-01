@@ -738,9 +738,8 @@ def test_feedback_endpoint_increments_daily_counters_without_storing_individual_
     assert all("user_email" not in payload and "user_id" not in payload for payload, _ in writes)
 
 
-def test_admin_users_endpoint_limits_firestore_reads_to_100(monkeypatch, tmp_path):
+def test_admin_users_endpoint_returns_all_firestore_users_without_limit(monkeypatch, tmp_path):
     import firestore_store
-    requested_limits = []
 
     class FakeDocument:
         def __init__(self, index):
@@ -750,10 +749,9 @@ def test_admin_users_endpoint_limits_firestore_reads_to_100(monkeypatch, tmp_pat
 
     class FakeCollection:
         def limit(self, amount):
-            requested_limits.append(amount)
-            return self
+            raise AssertionError("Admin users query must not impose a fixed limit")
         def stream(self):
-            return [FakeDocument(index) for index in range(100)]
+            return [FakeDocument(index) for index in range(237)]
 
     class FakeFirestore:
         def collection(self, name):
@@ -776,9 +774,9 @@ def test_admin_users_endpoint_limits_firestore_reads_to_100(monkeypatch, tmp_pat
         response = client.get("/v1/admin/users", headers=headers)
 
     assert response.status_code == 200
-    assert response.json()["total"] == 100
-    assert len(response.json()["users"]) == 100
-    assert requested_limits == [100]
+    assert response.json()["total"] == 237
+    assert len(response.json()["users"]) == 237
+    assert response.json()["limit"] is None
 
 
 def test_admin_feedback_summary_reads_only_today_counter_document(monkeypatch, tmp_path):
