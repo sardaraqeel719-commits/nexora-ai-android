@@ -14,7 +14,6 @@ import 'screens/translation_screen.dart';
 import 'screens/writing_assistant_screen.dart';
 import 'screens/deep_research_screen.dart';
 import 'screens/image_generation_screen.dart';
-import 'screens/agent_workspace_screen.dart';
 
 final FlutterLocalNotificationsPlugin _localNotifications =
     FlutterLocalNotificationsPlugin();
@@ -555,10 +554,6 @@ class _HomeScreenState extends State<HomeScreen> {
           Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => const ImageGenerationScreen(),
           ));
-        } else if (title == 'Autonomous Agent') {
-          Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => const AgentWorkspaceScreen(),
-          ));
         } else if (title == 'Math Solver') {
           _startChatWithPrompt(prompt, mathAssistant: true);
         } else if (title == 'Study Assistant') {
@@ -608,7 +603,6 @@ class _HomeScreenState extends State<HomeScreen> {
             _featureCard('Coding Assistant', Icons.code_rounded, 'Help me solve a programming problem. Explain the solution and provide correct code.'),
             _featureCard('Math Solver', Icons.calculate_outlined, 'Solve my math problem step by step and explain the reasoning clearly.'),
             _featureCard('Brainstorming', Icons.lightbulb_outline_rounded, 'Help me brainstorm practical, creative ideas for my goal.'),
-            _featureCard('Autonomous Agent', Icons.travel_explore_rounded, 'Plan and track a bounded read-only public research task.'),
           ],
         ),
       ],
