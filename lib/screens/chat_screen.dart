@@ -321,11 +321,11 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isImageGenerationRequest(String prompt) {
     final value = prompt.toLowerCase();
     final hasImageWord = RegExp(
-      r'\b(image|picture|photo|wallpaper|illustration|artwork|poster|logo)\b|تصویر|تصویری|پکچر|تصوير|فوٹو',
+      r'\b(image|picture|photo|wallpaper|illustration|artwork|poster|logo)\b|تصویر|تصویری|پکچر|تصوير|فوٹو|पिक्चर|तस्वीर|फोटो|चित्र|इमेज',
       caseSensitive: false,
     ).hasMatch(value);
     final hasCreateAction = RegExp(
-      r'\b(generate|create|draw|make|design|paint|produce)\b|\b(bana|banao|banado|banado|bana\s+do|bana\s+de|bana\s+kar|tayyar\s+kar)\b|بناؤ|بناؤ|بنائیں|بنا\s*دو|تیار\s*کرو|تیار\s*کریں',
+      r'\b(generate|create|draw|make|design|paint|produce)\b|\b(bana|banao|banado|bana\s+do|bana\s+de|bana\s+kar|tayyar\s+kar)\b|بناؤ|بناؤ|بنائیں|بنانا|بنادو|بنا\s*دو|بنا\s*دیں|تیار\s*کرو|تیار\s*کریں|बना|बनाओ|बनाना|बनादो|बना\s*दो|बनाके|बनाएं|तैयार\s*करो|ड्रॉ',
       caseSensitive: false,
     ).hasMatch(value);
     return hasImageWord && hasCreateAction;
